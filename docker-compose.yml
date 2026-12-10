@@ -1,7 +1,7 @@
 services:
   # Soroban local network using Stellar quickstart image
   soroban-local-net:
-    image: stellar/quickstart:testing@sha256:228ce30e9e523213c0ed15ec0069283017a183f8745c4676b24c017f311046bf
+    image: stellar/quickstart:testing@sha256:9db8f6d1632695a2563e97066b3bd61c3a93d3fd3c1900c21f32912a29f81f44
     container_name: stellar-dex-soroban-local
     ports:
       - "8000:8000"   # Horizon API
