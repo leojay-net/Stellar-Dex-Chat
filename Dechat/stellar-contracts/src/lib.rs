@@ -397,6 +397,13 @@ pub struct ConfigSnapshot {
 
 // ── Events ────────────────────────────────────────────────────────────────
 
+/// Contract event `DeployHashEvent`.
+///
+/// Topic: `deploy_hash_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `init`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct DeployHashEvent {
@@ -404,6 +411,13 @@ pub struct DeployHashEvent {
     pub config_hash: BytesN<32>,
 }
 
+/// Contract event `DepositEvent`.
+///
+/// Topic: `deposit_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `deposit`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct DepositEvent {
@@ -420,6 +434,13 @@ pub struct DepositEvent {
     pub ledger: u32,
 }
 
+/// Contract event `ReceiptIssuedEvent`.
+///
+/// Topic: `receipt_issued_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `deposit`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct ReceiptIssuedEvent {
@@ -428,6 +449,13 @@ pub struct ReceiptIssuedEvent {
     pub memo_hash: Option<BytesN<32>>,
 }
 
+/// Contract event `ReceiptIndexBoundsEvent`.
+///
+/// Topic: `receipt_index_bounds_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `get_receipt_by_index`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct ReceiptIndexBoundsEvent {
@@ -436,6 +464,13 @@ pub struct ReceiptIndexBoundsEvent {
     pub receipt_count: u64,
 }
 
+/// Contract event `WithdrawEvent`.
+///
+/// Topic: `withdraw_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `withdraw`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct WithdrawEvent {
@@ -450,6 +485,13 @@ pub struct WithdrawEvent {
     pub ledger: u32,
 }
 
+/// Contract event `WithdrawalRequestedEvent`.
+///
+/// Topic: `withdrawal_requested_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `request_withdrawal`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct WithdrawalRequestedEvent {
@@ -459,6 +501,13 @@ pub struct WithdrawalRequestedEvent {
     pub memo_hash: Option<BytesN<32>>,
 }
 
+/// Contract event `WithdrawalExecutedEvent`.
+///
+/// Topic: `withdrawal_executed_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `execute_withdrawal`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct WithdrawalExecutedEvent {
@@ -469,6 +518,13 @@ pub struct WithdrawalExecutedEvent {
     pub nonce: u64,
 }
 
+/// Contract event `WithdrawalCancelledEvent`.
+///
+/// Topic: `withdrawal_cancelled_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `cancel_withdrawal`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct WithdrawalCancelledEvent {
@@ -476,6 +532,13 @@ pub struct WithdrawalCancelledEvent {
     pub request_id: u64,
 }
 
+/// Contract event `FeeAccruedEvent`.
+///
+/// Topic: `fee_accrued_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `accrue_fee`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct FeeAccruedEvent {
@@ -484,6 +547,13 @@ pub struct FeeAccruedEvent {
     pub amount: i128,
 }
 
+/// Contract event `FeeRecipientSetEvent`.
+///
+/// Topic: `fee_recipient_set_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `set_fee_recipient`, `clear_fee_recipient`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct FeeRecipientSetEvent {
@@ -492,6 +562,13 @@ pub struct FeeRecipientSetEvent {
     pub new_recipient: Option<Address>,
 }
 
+/// Contract event `RefundEvent`.
+///
+/// Topic: `refund_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: an internal helper.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct RefundEvent {
@@ -501,6 +578,13 @@ pub struct RefundEvent {
     pub amount: i128,
 }
 
+/// Contract event `PausedEvent`.
+///
+/// Topic: `paused_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `pause`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct PausedEvent {
@@ -508,6 +592,13 @@ pub struct PausedEvent {
     pub by: Address,
 }
 
+/// Contract event `UnpausedEvent`.
+///
+/// Topic: `unpaused_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `unpause`, `batch_unpause`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct UnpausedEvent {
@@ -515,6 +606,13 @@ pub struct UnpausedEvent {
     pub by: Address,
 }
 
+/// Contract event `AdminTransferEvent`.
+///
+/// Topic: `admin_transfer_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `transfer_admin`, `accept_admin`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct AdminTransferEvent {
@@ -523,6 +621,13 @@ pub struct AdminTransferEvent {
     pub new_admin: Address,
 }
 
+/// Contract event `SetMinDepositEvent`.
+///
+/// Topic: `set_min_deposit_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `set_min_deposit`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct SetMinDepositEvent {
@@ -530,6 +635,13 @@ pub struct SetMinDepositEvent {
     pub min: i128,
 }
 
+/// Contract event `SetLockPeriodEvent`.
+///
+/// Topic: `set_lock_period_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `set_lock_period`, `execute_single_admin_op_internal`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct SetLockPeriodEvent {
@@ -538,6 +650,13 @@ pub struct SetLockPeriodEvent {
     pub new: u32,
 }
 
+/// Contract event `TokenRegisteredEvent`.
+///
+/// Topic: `token_registered_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `register_token`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct TokenRegisteredEvent {
@@ -547,6 +666,13 @@ pub struct TokenRegisteredEvent {
     pub daily_limit: i128,
 }
 
+/// Contract event `OperatorDailyLimitSetEvent`.
+///
+/// Topic: `operator_daily_limit_set_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `set_operator_daily_limit`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct OperatorDailyLimitSetEvent {
@@ -555,6 +681,13 @@ pub struct OperatorDailyLimitSetEvent {
     pub limit: i128,
 }
 
+/// Contract event `SetLimitEvent`.
+///
+/// Topic: `set_limit_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `set_limit`, `execute_single_admin_op_internal`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct SetLimitEvent {
@@ -567,6 +700,13 @@ pub struct SetLimitEvent {
     pub ledger: u32,
 }
 
+/// Contract event `SlippageEvent`.
+///
+/// Topic: `slippage_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `check_slippage`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct SlippageEvent {
@@ -574,6 +714,13 @@ pub struct SlippageEvent {
     pub slippage_bps: u32,
 }
 
+/// Contract event `SlippageThresholdSetEvent`.
+///
+/// Topic: `slippage_threshold_set_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `set_slippage_threshold`, `execute_single_admin_op_internal`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct SlippageThresholdSetEvent {
@@ -581,6 +728,13 @@ pub struct SlippageThresholdSetEvent {
     pub threshold_bps: u32,
 }
 
+/// Contract event `TelemetryEvent`.
+///
+/// Topic: `telemetry_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `emit_telemetry`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct TelemetryEvent {
@@ -588,6 +742,13 @@ pub struct TelemetryEvent {
     pub function_name: Symbol,
 }
 
+/// Contract event `AdminActionQueuedEvent`.
+///
+/// Topic: `admin_action_queued_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `queue_admin_action`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct AdminActionQueuedEvent {
@@ -597,6 +758,13 @@ pub struct AdminActionQueuedEvent {
     pub target_ledger: u32,
 }
 
+/// Contract event `AdminActionExecutedEvent`.
+///
+/// Topic: `admin_action_executed_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `execute_admin_action`, `cancel_admin_action`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct AdminActionExecutedEvent {
@@ -639,6 +807,13 @@ pub struct SetMaxOperatorsEvent {
     pub active_operators: u32,
 }
 
+/// Contract event `DenyAddressEvent`.
+///
+/// Topic: `deny_address_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `deny_address`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct DenyAddressEvent {
@@ -646,6 +821,13 @@ pub struct DenyAddressEvent {
     pub address: Address,
 }
 
+/// Contract event `IsDeniedCheckedEvent`.
+///
+/// Topic: `is_denied_checked_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `is_denied`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct IsDeniedCheckedEvent {
@@ -654,6 +836,13 @@ pub struct IsDeniedCheckedEvent {
     pub is_denied: bool,
 }
 
+/// Contract event `HeartbeatEvent`.
+///
+/// Topic: `heartbeat_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `execute_single_heartbeat`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct HeartbeatEvent {
@@ -662,6 +851,13 @@ pub struct HeartbeatEvent {
     pub ledger: u32,
 }
 
+/// Contract event `HeartbeatBatchEvent`.
+///
+/// Topic: `heartbeat_batch_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `heartbeat_batch`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeartbeatBatchEvent {
@@ -672,6 +868,13 @@ pub struct HeartbeatBatchEvent {
     pub ledger: u32,
 }
 
+/// Contract event `HeartbeatBatchFailEvent`.
+///
+/// Topic: `heartbeat_batch_fail_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `heartbeat_batch`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeartbeatBatchFailEvent {
@@ -696,6 +899,13 @@ pub struct NonceConsumedEvent {
     pub new_nonce: u64,
 }
 
+/// Contract event `OperatorPrunedEvent`.
+///
+/// Topic: `operator_pruned_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `prune_inactive_operators_internal`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct OperatorPrunedEvent {
@@ -704,6 +914,13 @@ pub struct OperatorPrunedEvent {
     pub ledger: u32,
 }
 
+/// Contract event `FeeWithdrawnEvent`.
+///
+/// Topic: `fee_withdrawn_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `withdraw_fees`, `withdraw_fees_batch`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct FeeWithdrawnEvent {
@@ -713,6 +930,13 @@ pub struct FeeWithdrawnEvent {
     pub token: Address,
 }
 
+/// Contract event `FeeVaultReconciledEvent`.
+///
+/// Topic: `fee_vault_reconciled_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `withdraw_fees`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct FeeVaultReconciledEvent {
@@ -722,6 +946,13 @@ pub struct FeeVaultReconciledEvent {
     pub on_chain_balance: i128,
 }
 
+/// Contract event `AdminRoleCheckEvent`.
+///
+/// Topic: `admin_role_check_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `execute_batch_admin`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct AdminRoleCheckEvent {
@@ -730,6 +961,13 @@ pub struct AdminRoleCheckEvent {
     pub is_operator: bool,
 }
 
+/// Contract event `RescueEvent`.
+///
+/// Topic: `rescue_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `rescue_token`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct RescueEvent {
@@ -739,6 +977,13 @@ pub struct RescueEvent {
     pub amount: i128,
 }
 
+/// Contract event `QuotaSetEvent`.
+///
+/// Topic: `quota_set_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `set_withdrawal_quota`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct QuotaSetEvent {
@@ -746,6 +991,13 @@ pub struct QuotaSetEvent {
     pub quota: i128,
 }
 
+/// Contract event `QuotaResetEvent`.
+///
+/// Topic: `quota_reset_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `enforce_withdrawal_quota`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct QuotaResetEvent {
@@ -754,6 +1006,13 @@ pub struct QuotaResetEvent {
     pub window_start: u32,
 }
 
+/// Contract event `WithdrawalQuotaConsumedEvent`.
+///
+/// Topic: `withdrawal_quota_consumed_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `enforce_withdrawal_quota`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct WithdrawalQuotaConsumedEvent {
@@ -763,6 +1022,13 @@ pub struct WithdrawalQuotaConsumedEvent {
     pub total: i128,
 }
 
+/// Contract event `MigrationEvent`.
+///
+/// Topic: `migration_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `migrate_escrow`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct MigrationEvent {
@@ -771,6 +1037,13 @@ pub struct MigrationEvent {
     pub migrated_count: u32,
 }
 
+/// Contract event `BatchFailEvent`.
+///
+/// Topic: `batch_fail_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `execute_batch_admin`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct BatchFailEvent {
@@ -779,6 +1052,13 @@ pub struct BatchFailEvent {
     pub total_ops: u32,
 }
 
+/// Contract event `BatchOkEvent`.
+///
+/// Topic: `batch_ok_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `execute_batch_admin`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct BatchOkEvent {
@@ -788,6 +1068,13 @@ pub struct BatchOkEvent {
     pub total_ops: u32,
 }
 
+/// Contract event `CircuitBreakerResetEvent`.
+///
+/// Topic: `circuit_breaker_reset_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `reset_circuit_breaker`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct CircuitBreakerResetEvent {
@@ -795,6 +1082,13 @@ pub struct CircuitBreakerResetEvent {
     pub ledger: u32,
 }
 
+/// Contract event `CircuitBreakerTrippedEvent`.
+///
+/// Topic: `circuit_breaker_tripped_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `check_and_update_circuit_breaker`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct CircuitBreakerTrippedEvent {
@@ -803,6 +1097,13 @@ pub struct CircuitBreakerTrippedEvent {
     pub threshold: i128,
 }
 
+/// Contract event `SetWithdrawOperatorEvent`.
+///
+/// Topic: `set_withdraw_operator_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `set_withdraw_operator`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct SetWithdrawOperatorEvent {
@@ -810,12 +1111,26 @@ pub struct SetWithdrawOperatorEvent {
     pub operator: Address,
 }
 
+/// Contract event `RemoveWithdrawOperatorEvent`.
+///
+/// Topic: `remove_withdraw_operator_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `remove_withdraw_operator`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct RemoveWithdrawOperatorEvent {
     pub version: u32,
 }
 
+/// Contract event `DenyRemovedEvent`.
+///
+/// Topic: `deny_removed_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `remove_denied_address`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct DenyRemovedEvent {
@@ -823,6 +1138,13 @@ pub struct DenyRemovedEvent {
     pub address: Address,
 }
 
+/// Contract event `UpgradeCancelledEvent`.
+///
+/// Topic: `upgrade_cancelled_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `cancel_upgrade`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct UpgradeCancelledEvent {
@@ -832,6 +1154,13 @@ pub struct UpgradeCancelledEvent {
     pub nonce: u64,
 }
 
+/// Contract event `UpgradeProposedEvent`.
+///
+/// Topic: `upgrade_proposed_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `propose_upgrade`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct UpgradeProposedEvent {
@@ -840,6 +1169,13 @@ pub struct UpgradeProposedEvent {
     pub executable_after: u32,
 }
 
+/// Contract event `UpgradeExecutedEvent`.
+///
+/// Topic: `upgrade_executed_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `execute_upgrade`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct UpgradeExecutedEvent {
@@ -847,6 +1183,13 @@ pub struct UpgradeExecutedEvent {
     pub wasm_hash: BytesN<32>,
 }
 
+/// Contract event `MultisigProposedEvent`.
+///
+/// Topic: `multisig_proposed_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `propose_multisig_action`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct MultisigProposedEvent {
@@ -855,6 +1198,13 @@ pub struct MultisigProposedEvent {
     pub proposer: Address,
 }
 
+/// Contract event `MultisigApprovedEvent`.
+///
+/// Topic: `multisig_approved_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `approve_multisig_action`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct MultisigApprovedEvent {
@@ -863,6 +1213,13 @@ pub struct MultisigApprovedEvent {
     pub signer: Address,
 }
 
+/// Contract event `MultisigRevokedEvent`.
+///
+/// Topic: `multisig_revoked_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `revoke_multisig_approval`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct MultisigRevokedEvent {
@@ -871,6 +1228,13 @@ pub struct MultisigRevokedEvent {
     pub signer: Address,
 }
 
+/// Contract event `MultisigExecutedEvent`.
+///
+/// Topic: `multisig_executed_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `execute_multisig_action`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct MultisigExecutedEvent {
@@ -878,6 +1242,13 @@ pub struct MultisigExecutedEvent {
     pub id: u64,
 }
 
+/// Contract event `MultisigUpdatedEvent`.
+///
+/// Topic: `multisig_updated_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `execute_single_admin_op_internal`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MultisigUpdatedEvent {
@@ -886,6 +1257,13 @@ pub struct MultisigUpdatedEvent {
     pub threshold: u32,
 }
 
+/// Contract event `EmergencyRecoverySetEvent`.
+///
+/// Topic: `emergency_recovery_set_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `set_emergency_recovery`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct EmergencyRecoverySetEvent {
@@ -895,6 +1273,13 @@ pub struct EmergencyRecoverySetEvent {
     pub admin: Address,
 }
 
+/// Contract event `EmergencyRecoveryEvent`.
+///
+/// Topic: `emergency_recovery_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `trigger_emergency_recovery`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EmergencyRecoveryEvent {
@@ -905,6 +1290,13 @@ pub struct EmergencyRecoveryEvent {
     pub triggered_at: u32,
 }
 
+/// Contract event `InactivityThresholdSetEvent`.
+///
+/// Topic: `inactivity_threshold_set_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `set_inactivity_threshold`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InactivityThresholdSetEvent {
@@ -914,6 +1306,13 @@ pub struct InactivityThresholdSetEvent {
     pub new_threshold: u32,
 }
 
+/// Contract event `WithdrawalExpiredEvent`.
+///
+/// Topic: `withdrawal_expired_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `reclaim_expired_withdrawal`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WithdrawalExpiredEvent {
@@ -924,6 +1323,13 @@ pub struct WithdrawalExpiredEvent {
     pub queued_ledger: u32,
 }
 
+/// Contract event `CircuitBreakerAutoResetEvent`.
+///
+/// Topic: `circuit_breaker_auto_reset_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `check_and_update_circuit_breaker`.
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CircuitBreakerAutoResetEvent {
@@ -932,6 +1338,13 @@ pub struct CircuitBreakerAutoResetEvent {
     pub reset_at: u32,
 }
 
+/// Contract event `LimitMaxCapSetEvent`.
+///
+/// Topic: `limit_max_cap_set_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `set_limit_max_cap`.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct LimitMaxCapSetEvent {
@@ -939,6 +1352,13 @@ pub struct LimitMaxCapSetEvent {
     pub cap: i128,
 }
 
+/// Contract event `FeeWithdrawalBatchNonceEvent`.
+///
+/// Topic: `fee_withdrawal_batch_nonce_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: an internal helper.
 #[contractevent]
 #[derive(Clone, Debug)]
 pub struct FeeWithdrawalBatchNonceEvent {
