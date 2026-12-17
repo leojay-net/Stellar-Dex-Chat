@@ -2,6 +2,18 @@
 
 Every `#[contractevent]` struct in `src/lib.rs`. Each event carries a leading `version` field; data fields follow in declaration order.
 
+## How events are shaped
+
+- **Topic.** Each `#[contractevent]` struct publishes one topic: its name in snake_case as a `Symbol` (`DepositEvent` becomes `deposit_event`). Filter on this when subscribing via RPC `getEvents`.
+- **Data.** The struct fields are published as a map in declaration order. `version` is always the first field.
+- **Versioning.** `version` is the payload schema version. A breaking change to a field list bumps it, so indexers should branch on it rather than on field presence.
+- **Atomicity.** Events are part of the transaction. If the call reverts, its events are discarded, so a seen event means the state change was committed.
+- **Ordering.** Events within one invocation are emitted in execution order. For example `deposit` emits `DepositEvent` and then `ReceiptIssuedEvent`.
+- **Views emit nothing.** Read-only functions never emit events (enforced by `test_view_functions_emit_no_events`).
+- **Adding an event.** Add Rustdoc to the struct (topic, fields, emitting function), add a row to the table below, and keep fields append-only where possible.
+
+## Event table
+
 The `events_doc` test in `src/lib.rs` fails if a struct is missing from this table.
 
 | Event struct | Fields (in order) | Emitted by |
