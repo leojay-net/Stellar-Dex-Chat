@@ -456,6 +456,7 @@ Repo Avatar
 - **ci:** Implement sbom, release workflow, editorconfig, and docker dependabot (issues 1-4)
 - **frontend:** Add shortcut help and strengthen test CI
 - Contract version/token registry, CSP origins+test, tools docs
+- **frontend:** Respect reduced motion in useFeatureFlag auto-scroll
 
 ### Fixed
 
@@ -1365,6 +1366,7 @@ Closes #1724, #1725, #1726, #1728
 - **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
 - **frontend:** Apply prettier to files failing the format check
+- **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
 
 ### Deprecated
