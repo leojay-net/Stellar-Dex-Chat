@@ -970,6 +970,7 @@ Repo Avatar
 - **ci:** Align WASM size limit with artifact
 - Regenerate pnpm-lock.yaml to match package.json
 - **frontend:** Restore green main after localization merges
+- Stop memory leak in chatTelemetry, document event emission schema, lign chatStateMachine tests with SKELETON_LOADING
 
 ### Changed
 
@@ -1364,6 +1365,7 @@ Closes #1724, #1725, #1726, #1728
 - **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
 - **frontend:** Apply prettier to files failing the format check
+- **changelog:** Update changelog [skip ci]
 
 ### Deprecated
 
