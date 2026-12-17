@@ -1368,6 +1368,8 @@ Closes #1724, #1725, #1726, #1728
 - **frontend:** Apply prettier to files failing the format check
 - **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
+- **changelog:** Update changelog [skip ci]
+- Fix broken frontend test suites and cover operator cap with pruning
 
 ### Deprecated
 
