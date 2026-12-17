@@ -7,6 +7,42 @@ import {
   createRecipientSchema,
 } from './apiSchemas';
 
+
+export interface ParsedTransaction {
+  action: 'deposit' | 'withdraw' | 'send' | 'swap';
+  asset: string;   // 'XLM'
+  amount: string;  // string, so '250' stays '250' and avoids float formatting
+}
+
+const VERBS = 'deposit|withdraw|send|swap';
+const AMOUNT = String.raw`(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?`;
+const ASSET = '[a-zA-Z]{2,12}';
+
+// "deposit xlm 250"  and  "deposit 250 xlm"
+const ASSET_FIRST = new RegExp(`^\\s*(${VERBS})\\s+(${ASSET})\\s+${AMOUNT}\\s*$`, 'i');
+const AMOUNT_FIRST = new RegExp(`^\\s*(${VERBS})\\s+${AMOUNT}\\s+(${ASSET})\\s*$`, 'i');
+
+export function parseTransaction(message: string): ParsedTransaction | null {
+  let action: string, asset: string, whole: string, frac: string | undefined;
+
+  let m = ASSET_FIRST.exec(message);
+  if (m) {
+    [, action, asset, whole, frac] = m;
+  } else if ((m = AMOUNT_FIRST.exec(message))) {
+    [, action, whole, frac, asset] = m;
+  } else {
+    return null;
+  }
+
+  const amount = whole.replace(/,/g, '') + (frac ? `.${frac}` : '');
+  if (Number(amount) <= 0) return null;
+
+  return {
+    action: action.toLowerCase() as ParsedTransaction['action'],
+    asset: asset.toUpperCase(),
+    amount,
+  };
+}
 describe('apiSchemas - Request Retry with Exponential Backoff', () => {
   beforeEach(() => {
     vi.clearAllMocks();
