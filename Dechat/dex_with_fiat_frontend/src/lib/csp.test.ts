@@ -35,12 +35,9 @@ const ORIGINS_MUST_COVER: string[] = [
 describe('CSP connect-src (#1807)', () => {
   const origins = new Set<string>(REQUIRED_CONNECT_ORIGINS);
 
-  test.each(ORIGINS_MUST_COVER)(
-    'connect-src covers %s',
-    (expected) => {
-      expect(origins.has(expected)).toBe(true);
-    },
-  );
+  test.each(ORIGINS_MUST_COVER)('connect-src covers %s', (expected) => {
+    expect(origins.has(expected)).toBe(true);
+  });
 
   it('contains no duplicate entries (deduplication is correct)', () => {
     const arr = Array.from(REQUIRED_CONNECT_ORIGINS);

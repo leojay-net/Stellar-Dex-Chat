@@ -191,7 +191,9 @@ describe('AdminGuard', () => {
 
     // getAdmin resolves only after a manual trigger so we can unmount first
     let resolveAdmin!: (v: string) => void;
-    const adminPromise = new Promise<string>((res) => { resolveAdmin = res; });
+    const adminPromise = new Promise<string>((res) => {
+      resolveAdmin = res;
+    });
     vi.mocked(getAdmin).mockReturnValue(adminPromise);
 
     vi.mocked(useStellarWallet).mockReturnValue({
@@ -210,7 +212,9 @@ describe('AdminGuard', () => {
     // Now resolve getAdmin — this must not cause a React setState-after-unmount warning
     const originalError = console.error;
     const errors: unknown[] = [];
-    console.error = (...args: unknown[]) => { errors.push(args); };
+    console.error = (...args: unknown[]) => {
+      errors.push(args);
+    };
 
     resolveAdmin(validAddr);
     // Flush microtasks

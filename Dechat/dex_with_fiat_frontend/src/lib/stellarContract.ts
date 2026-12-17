@@ -538,7 +538,9 @@ export async function getRegisteredTokens(): Promise<string[]> {
  * Returns false on any error so callers can render a "not allowlisted" state
  * rather than crashing.
  */
-export async function isTokenAllowlisted(tokenAddress: string): Promise<boolean> {
+export async function isTokenAllowlisted(
+  tokenAddress: string,
+): Promise<boolean> {
   try {
     const contract = new Contract(CONTRACT_ID);
     let account;
@@ -553,13 +555,17 @@ export async function isTokenAllowlisted(tokenAddress: string): Promise<boolean>
       networkPassphrase: NETWORK_PASSPHRASE,
     })
       .addOperation(
-        contract.call('is_token_allowlisted', new Address(tokenAddress).toScVal()),
+        contract.call(
+          'is_token_allowlisted',
+          new Address(tokenAddress).toScVal(),
+        ),
       )
       .setTimeout(30)
       .build();
     const sim = await server.simulateTransaction(tx);
     if (rpc.Api.isSimulationError(sim)) return false;
-    const retval = (sim as rpc.Api.SimulateTransactionSuccessResponse).result?.retval;
+    const retval = (sim as rpc.Api.SimulateTransactionSuccessResponse).result
+      ?.retval;
     if (!retval) return false;
     return scValToNative(retval) as boolean;
   } catch {
@@ -571,7 +577,9 @@ export async function isTokenAllowlisted(tokenAddress: string): Promise<boolean>
  * Returns every registered token together with its allowlist state.
  * Allowlist checks are issued in parallel to minimise latency.
  */
-export async function getRegisteredTokensWithAllowlist(): Promise<RegisteredToken[]> {
+export async function getRegisteredTokensWithAllowlist(): Promise<
+  RegisteredToken[]
+> {
   const addresses = await getRegisteredTokens();
   const states = await Promise.all(addresses.map((a) => isTokenAllowlisted(a)));
   return addresses.map((address, i) => ({ address, isAllowlisted: states[i] }));
@@ -632,7 +640,10 @@ export function normalizeUpgradeProposal(
 ): UpgradeProposalInfo | null {
   if (raw === null || raw === undefined) return null;
   const proposal = raw as RawUpgradeProposal;
-  if (proposal.wasm_hash === undefined || proposal.executable_after === undefined) {
+  if (
+    proposal.wasm_hash === undefined ||
+    proposal.executable_after === undefined
+  ) {
     return null;
   }
   return {
