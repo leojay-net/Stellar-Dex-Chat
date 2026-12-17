@@ -10,6 +10,7 @@ import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import SplitViewComparison from '../SplitViewComparison';
 import { ChatSession } from '@/types';
 import { ThemeProvider } from '@/contexts/ThemeContext';
+import { TranslationProvider } from '@/contexts/TranslationContext';
 
 // Mock hooks
 vi.mock('@/hooks/useOnlineStatus', () => ({
@@ -34,7 +35,11 @@ Object.assign(navigator, {
 });
 
 function renderWithTheme(ui: React.ReactElement) {
-  return render(<ThemeProvider>{ui}</ThemeProvider>);
+  return render(
+    <TranslationProvider>
+      <ThemeProvider>{ui}</ThemeProvider>
+    </TranslationProvider>,
+  );
 }
 
 describe('SplitViewComparison - Clipboard Copy', () => {

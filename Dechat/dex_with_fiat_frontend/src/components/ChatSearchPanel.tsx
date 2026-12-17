@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Search, X, Calendar, Wallet, ChevronRight } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
-import { useTranslation } from '@/hooks/useTranslation';
+import { useTranslation } from '@/contexts/TranslationContext';
 import { ChatSession } from '@/types';
 import {
   SearchFilters,

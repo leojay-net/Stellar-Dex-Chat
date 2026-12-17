@@ -103,7 +103,8 @@ export default function AdminUpgradePanel() {
     state.ledgerSequence !== null && state.ledgerFetchedAt !== null
       ? state.ledgerSequence +
         Math.floor(
-          (state.now - state.ledgerFetchedAt) / (LEDGER_CLOSE_TIME_SECONDS * 1000),
+          (state.now - state.ledgerFetchedAt) /
+            (LEDGER_CLOSE_TIME_SECONDS * 1000),
         )
       : null;
 
@@ -190,10 +191,7 @@ export default function AdminUpgradePanel() {
                       {wasmHash ? truncateHash(wasmHash) : '---'}
                     </span>
                     {wasmHash && (
-                      <CopyButton
-                        value={wasmHash}
-                        ariaLabel="Copy WASM hash"
-                      />
+                      <CopyButton value={wasmHash} ariaLabel="Copy WASM hash" />
                     )}
                   </span>
                 </dd>
@@ -202,8 +200,10 @@ export default function AdminUpgradePanel() {
                 <div className="sm:col-span-2">
                   <dt className="theme-text-secondary">Proposal timing</dt>
                   <dd className="theme-text-primary">
-                    Proposed at ledger {formatLedger(state.timing.proposedAtLedger)}
-                    {' · '}delay {formatLedger(state.timing.delayLedgers)} ledgers
+                    Proposed at ledger{' '}
+                    {formatLedger(state.timing.proposedAtLedger)}
+                    {' · '}delay {formatLedger(state.timing.delayLedgers)}{' '}
+                    ledgers
                   </dd>
                 </div>
               )}

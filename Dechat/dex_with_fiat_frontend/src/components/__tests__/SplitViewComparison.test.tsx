@@ -12,6 +12,7 @@ import { ChatSession, ChatMessage } from '@/types';
 import { UseSplitViewReturn, SplitViewState } from '@/hooks/useSplitView';
 import SplitViewComparison from '@/components/SplitViewComparison';
 import { ThemeProvider } from '@/contexts/ThemeContext';
+import { TranslationProvider } from '@/contexts/TranslationContext';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -99,7 +100,11 @@ function makeSplitView(
 // ---------------------------------------------------------------------------
 
 function renderWithTheme(ui: React.ReactNode) {
-  return render(<ThemeProvider>{ui}</ThemeProvider>);
+  return render(
+    <TranslationProvider>
+      <ThemeProvider>{ui}</ThemeProvider>
+    </TranslationProvider>,
+  );
 }
 
 describe('SplitViewComparison – layout', () => {
@@ -317,9 +322,11 @@ describe('SplitViewComparison – network status toasts', () => {
   it('prevents hydration mismatch by not rendering timestamps until mounted', () => {
     const splitView = makeSplitView({ leftSessionId: 's1' });
     const markup = renderToString(
-      <ThemeProvider>
-        <SplitViewComparison splitView={splitView} sessions={allSessions} />
-      </ThemeProvider>,
+      <TranslationProvider>
+        <ThemeProvider>
+          <SplitViewComparison splitView={splitView} sessions={allSessions} />
+        </ThemeProvider>
+      </TranslationProvider>,
     );
 
     expect(markup).toContain('data-testid="message-timestamp"');
