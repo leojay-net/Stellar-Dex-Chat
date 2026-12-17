@@ -241,8 +241,9 @@ describe('AdminGuard', () => {
     );
 
     // Change address — this triggers a re-render, which should cancel the
-    // first effect and start a fresh check for the new address.
-    vi.mocked(getAdmin).mockResolvedValue(secondAddr);
+    // first effect and start a fresh check for the new address. The contract
+    // admin is the first address, so the second address must not match.
+    vi.mocked(getAdmin).mockResolvedValue(validAddr);
     vi.mocked(useStellarWallet).mockReturnValue({
       connection: { address: secondAddr },
     } as any);

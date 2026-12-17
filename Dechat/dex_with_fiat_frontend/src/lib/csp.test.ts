@@ -8,7 +8,7 @@
  * header string and survives reformatting.
  */
 
-import { REQUIRED_CONNECT_ORIGINS } from '../../../next.config';
+import { REQUIRED_CONNECT_ORIGINS } from '../../next.config';
 
 const ORIGINS_MUST_COVER: string[] = [
   // Core Stellar infrastructure

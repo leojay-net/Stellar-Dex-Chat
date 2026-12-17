@@ -2,6 +2,7 @@ import React from 'react';
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import ChatSearchPanel from '../ChatSearchPanel';
+import { TranslationProvider } from '@/contexts/TranslationContext';
 import { ChatMessage, ChatSession } from '@/types';
 
 vi.mock('@/contexts/ThemeContext', () => ({
@@ -53,11 +54,13 @@ describe('ChatSearchPanel – keyboard shortcuts (#1183)', () => {
     const onSelectResult = vi.fn();
     const onClose = vi.fn();
     const utils = render(
-      <ChatSearchPanel
-        sessions={sessions}
-        onSelectResult={onSelectResult}
-        onClose={onClose}
-      />,
+      <TranslationProvider>
+        <ChatSearchPanel
+          sessions={sessions}
+          onSelectResult={onSelectResult}
+          onClose={onClose}
+        />
+      </TranslationProvider>,
     );
     return { ...utils, onSelectResult, onClose };
   }
