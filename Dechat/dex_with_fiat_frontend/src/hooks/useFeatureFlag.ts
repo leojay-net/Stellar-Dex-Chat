@@ -36,6 +36,24 @@ function trackFeatureFlag(flag: string, enabled: boolean) {
   }
 }
 
+/**
+ * Scrolls the element with the given id into view. Uses instant scrolling when
+ * the user prefers reduced motion. No-ops on the server or if the element is
+ * missing.
+ */
+function scrollToTarget(targetId: string) {
+  if (typeof window === 'undefined') return;
+  const element = document.getElementById(targetId);
+  if (!element) return;
+  const prefersReducedMotion =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)')?.matches === true;
+  element.scrollIntoView({
+    behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    block: 'center',
+  });
+}
+
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
@@ -69,12 +87,9 @@ export function useFeatureFlag(flag: FeatureFlag, scrollTargetId?: string) {
       setIsEnabled(newEnabled);
       trackFeatureFlag(flag, newEnabled);
 
-      // Auto-scroll behavior: if flag becomes enabled and scrollTargetId is provided, scroll to it
-      if (newEnabled && scrollTargetId && typeof window !== 'undefined') {
-        const element = document.getElementById(scrollTargetId);
-        if (element) {
-          element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
+      // Auto-scroll when the flag is enabled and a target was provided.
+      if (newEnabled && scrollTargetId) {
+        scrollToTarget(scrollTargetId);
       }
     }
 

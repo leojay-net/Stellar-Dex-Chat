@@ -325,6 +325,69 @@ describe('useFeatureFlag – scroll behaviour', () => {
 
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
+
+  it('scrolls smoothly and centered when the flag is enabled', () => {
+    const scrollIntoView = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    const el = document.createElement('div');
+    el.id = 'target-smooth';
+    document.body.appendChild(el);
+
+    renderHook(() =>
+      useFeatureFlag('enableAdminReconciliation', 'target-smooth'),
+    );
+
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      behavior: 'smooth',
+      block: 'center',
+    });
+    document.body.removeChild(el);
+  });
+
+  it('scrolls instantly when the user prefers reduced motion', () => {
+    const scrollIntoView = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockReturnValue({
+      matches: true,
+    }) as unknown as typeof window.matchMedia;
+    const el = document.createElement('div');
+    el.id = 'target-reduced';
+    document.body.appendChild(el);
+
+    renderHook(() =>
+      useFeatureFlag('enableAdminReconciliation', 'target-reduced'),
+    );
+
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      behavior: 'auto',
+      block: 'center',
+    });
+    window.matchMedia = originalMatchMedia;
+    document.body.removeChild(el);
+  });
+
+  it('scrolls again when the flag is enabled via a storage event', () => {
+    vi.mocked(getFeatureFlag).mockReturnValue(false);
+    const scrollIntoView = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    const el = document.createElement('div');
+    el.id = 'target-storage';
+    document.body.appendChild(el);
+
+    renderHook(() =>
+      useFeatureFlag('enableAdminReconciliation', 'target-storage'),
+    );
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    vi.mocked(getFeatureFlag).mockReturnValue(true);
+    act(() => {
+      window.dispatchEvent(new Event('storage'));
+    });
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    document.body.removeChild(el);
+  });
 });
 
 describe('featureFlagSectionDividerBorderClass', () => {
