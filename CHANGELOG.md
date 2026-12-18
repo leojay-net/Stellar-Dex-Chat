@@ -1370,6 +1370,7 @@ Closes #1724, #1725, #1726, #1728
 - **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
 - Fix broken frontend test suites and cover operator cap with pruning
+- **changelog:** Update changelog [skip ci]
 
 ### Deprecated
 
