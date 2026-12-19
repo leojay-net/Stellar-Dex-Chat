@@ -1,9 +1,6 @@
 import { z } from 'zod';
 
-// Nigerian NUBAN account numbers are always exactly 10 digits; Paystack bank
-// codes are 3-6 digits. Anchoring both to a strict digit pattern (rather than
-// just `min(1)`) also rules out injecting extra query parameters through
-// these fields into the Paystack request URL.
+
 const nubanAccountNumber = z
   .string()
   .regex(/^\d{10}$/, 'Account number must be exactly 10 digits');
