@@ -972,6 +972,9 @@ Repo Avatar
 - Regenerate pnpm-lock.yaml to match package.json
 - **frontend:** Restore green main after localization merges
 - Stop memory leak in chatTelemetry, document event emission schema, lign chatStateMachine tests with SKELETON_LOADING
+- **api:** Webhook still compares the HMAC with !== and logs expectedHash on mismatch
+- **api:** URL-encode the reference before building the Paystack transfer/verify URL
+- **api:** GET /api/admin/auth/nonce issues unlimited nonces with no rate limit
 
 ### Changed
 
@@ -1370,6 +1373,7 @@ Closes #1724, #1725, #1726, #1728
 - **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
 - Fix broken frontend test suites and cover operator cap with pruning
+- **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
 
 ### Deprecated
