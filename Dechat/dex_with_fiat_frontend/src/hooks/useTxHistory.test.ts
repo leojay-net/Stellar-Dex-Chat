@@ -272,3 +272,23 @@ describe('useTxHistory', () => {
     });
   });
 });
+
+// Extra coverage: updateEntry with unknown id is a no-op
+describe('updateEntry — unknown id', () => {
+  it('leaves the list unchanged when id is not found', async () => {
+    vi.resetModules();
+    const { useTxHistory: h } = await import('./useTxHistory');
+    const { result } = renderHook(() => h());
+
+    act(() => {
+      result.current.addEntry(makeEntry({ message: 'keep me' }));
+    });
+    const snap = result.current.entries[0].status;
+
+    act(() => {
+      result.current.updateEntry('ghost-id', { status: 'failed' });
+    });
+
+    expect(result.current.entries[0].status).toBe(snap);
+  });
+});
