@@ -127,3 +127,15 @@ fn get_receipt_by_index_emits_no_events() {
     assert!(client.get_receipt_by_index(&999u64).is_none());
     assert_eq!(event_count(&env, &contract_id), 0);
 }
+
+#[test]
+fn get_circuit_breaker_threshold_emits_no_events() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (contract_id, client, _admin, _token_addr, _token) = setup(&env);
+
+    // Before any threshold is set, the default (0) must be returned silently.
+    assert_eq!(client.get_circuit_breaker_threshold(), 0);
+    assert_eq!(event_count(&env, &contract_id), 0);
+}
