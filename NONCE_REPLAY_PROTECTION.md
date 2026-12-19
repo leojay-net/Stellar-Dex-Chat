@@ -128,7 +128,7 @@ pub fn heartbeat(env: Env, operator: Address, nonce: u64) -> Result<(), Error> {
 
 Added 18 comprehensive tests covering all aspects of nonce-based replay protection:
 
-1. **test_operator_nonce_starts_at_zero** - Verifies initial nonce state
+1. **test_heartbeat_initial_nonce_is_one** - Verifies the first nonce after operator activation
 2. **test_heartbeat_with_valid_nonce_succeeds** - Tests normal operation
 3. **test_heartbeat_with_stale_nonce_fails** - Tests replay attack prevention
 4. **test_heartbeat_with_future_nonce_fails** - Tests invalid nonce rejection
@@ -174,15 +174,15 @@ The implementation ensures:
 ## Usage Example
 
 ```rust
-// Operator setup
+// Operator setup (admin set_operator nonce starts at 0)
 let operator = Address::generate(&env);
-bridge.set_operator(&operator, &true);
+bridge.set_operator(&operator, &true, &0);
 
-// First heartbeat (nonce = 0)
-bridge.heartbeat(&operator, &0);  // Success, nonce becomes 1
-
-// Second heartbeat (nonce = 1)
+// First heartbeat (nonce = 1)
 bridge.heartbeat(&operator, &1);  // Success, nonce becomes 2
+
+// Second heartbeat (nonce = 2)
+bridge.heartbeat(&operator, &2);  // Success, nonce becomes 3
 
 // Replay attempt (nonce = 1)
 bridge.heartbeat(&operator, &1);  // Fails with StaleNonce error
@@ -190,8 +190,8 @@ bridge.heartbeat(&operator, &1);  // Fails with StaleNonce error
 // Skip attempt (nonce = 5)
 bridge.heartbeat(&operator, &5);  // Fails with InvalidNonce error
 
-// Correct usage (nonce = 2)
-bridge.heartbeat(&operator, &2);  // Success, nonce becomes 3
+// Correct usage after nonce 3 is current
+bridge.heartbeat(&operator, &3);  // Success, nonce becomes 4
 ```
 
 ## Acceptance Criteria Met
@@ -259,7 +259,7 @@ All clients calling the `heartbeat` function must be updated to:
 
 1. Deploy the updated contract
 2. Update all operator clients to use the new signature
-3. Initialize operator nonces (they start at 0 automatically)
+3. Newly activated operators start with heartbeat nonce 1; query `get_operator_nonce` for the expected value
 4. Monitor for nonce-related errors in logs
 5. Verify replay protection is working as expected
 
