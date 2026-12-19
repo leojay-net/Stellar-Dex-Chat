@@ -6979,3 +6979,6 @@ mod test_set_max_operators_event;
 
 #[cfg(test)]
 mod test_prune_inactive_operators_event;
+
+#[cfg(test)]
+mod test_issue_1647;
