@@ -1375,6 +1375,12 @@ Closes #1724, #1725, #1726, #1728
 - Fix broken frontend test suites and cover operator cap with pruning
 - **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
+- **changelog:** Update changelog [skip ci]
+- Add tests for get_circuit_breaker_threshold default and configured value
+- **contract:** Add get_contract_version tests across upgrade cycle
+- **runbook:** Note get_contract_version auth requirements and test coverage
+- **frontend:** Add useTxHistory unit tests — add/update/clear entries
+- **frontend:** Add edge-case tests — localStorage errors and no-op update
 
 ### Deprecated
 
