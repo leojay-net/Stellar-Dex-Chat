@@ -43,6 +43,19 @@ fn test_heartbeat_first_call_accepted() {
     assert!(bridge.get_operator_heartbeat(&op).is_some());
 }
 
+/// A newly activated operator's first heartbeat nonce is 1.
+#[test]
+fn test_heartbeat_initial_nonce_is_one() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (bridge, _admin) = setup(&env);
+
+    let op = Address::generate(&env);
+    bridge.set_operator(&op, &true, &0);
+
+    assert_eq!(bridge.get_operator_nonce(&op), 1);
+}
+
 /// Replaying the same nonce after a successful heartbeat must be rejected.
 #[test]
 fn test_heartbeat_replay_rejected() {
@@ -57,9 +70,9 @@ fn test_heartbeat_replay_rejected() {
     bridge.heartbeat(&op, &1);
     assert_eq!(bridge.get_operator_nonce(&op), 2);
 
-    // Replaying nonce 1 must fail with InvalidNonce.
+    // Replaying nonce 1 must fail with StaleNonce.
     let result = bridge.try_heartbeat(&op, &1);
-    assert_eq!(result, Err(Ok(Error::InvalidNonce)));
+    assert_eq!(result, Err(Ok(Error::StaleNonce)));
 
     // Nonce must remain at 2 (replay did not advance it).
     assert_eq!(bridge.get_operator_nonce(&op), 2);
@@ -128,19 +141,19 @@ fn test_heartbeat_replay_after_re_registration_rejected() {
     bridge.heartbeat(&op, &1);
 
     // Remove operator.
-    bridge.set_operator(&op, &false, &0);
+    bridge.set_operator(&op, &false, &1);
 
     // Re-register; the nonce slot persists in storage — operator nonce remains 2.
-    bridge.set_operator(&op, &true, &0);
+    bridge.set_operator(&op, &true, &2);
 
     // Replaying nonce 1 must still fail.
     let result = bridge.try_heartbeat(&op, &1);
-    assert_eq!(result, Err(Ok(Error::InvalidNonce)));
+    assert_eq!(result, Err(Ok(Error::StaleNonce)));
 
-    // Correct next nonce (2) must still work, however, because we bumped set_operator nonce.
-    // The operator nonce after two set_operator calls is 3 (each set_operator consumes one).
-    // So we call with whatever get_operator_nonce reports.
+    // The heartbeat nonce is independent of set_operator's admin nonce and
+    // remains 2 after deactivation and re-registration.
     let next = bridge.get_operator_nonce(&op);
+    assert_eq!(next, 2);
     bridge.heartbeat(&op, &next);
     assert_eq!(bridge.get_operator_nonce(&op), next + 1);
 }

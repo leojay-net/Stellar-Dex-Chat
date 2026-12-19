@@ -3967,6 +3967,10 @@ impl FiatBridge {
             .get(&DataKey::OperatorHeartbeat(operator))
     }
 
+    /// Get the next heartbeat nonce expected for an operator.
+    ///
+    /// A newly activated operator starts at nonce 1; an address without a
+    /// stored operator nonce returns 0.
     pub fn get_operator_nonce(env: Env, operator: Address) -> u64 {
         env.storage()
             .instance()
@@ -6982,3 +6986,6 @@ mod test_prune_inactive_operators_event;
 
 #[cfg(test)]
 mod test_issue_1647;
+
+#[cfg(test)]
+mod test_heartbeat_replay;
