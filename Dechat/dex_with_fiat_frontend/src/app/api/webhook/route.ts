@@ -30,8 +30,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const secretKey = env.PAYSTACK_SECRET_KEY;
-    // Fail-closed: reject immediately if the secret key is not configured.
-    // Never process a webhook without a verified signature.
+    
     if (!secretKey) {
       telemetry.addLog(
         span.spanId,
