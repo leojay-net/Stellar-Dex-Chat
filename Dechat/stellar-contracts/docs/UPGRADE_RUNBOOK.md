@@ -259,6 +259,13 @@ stellar contract invoke \
   -- get_contract_version
 ```
 
+The returned integer must equal the `new_version` you passed to `propose_upgrade`.
+`get_contract_version` requires no auth and can be called by any observer at any
+time — use it in monitoring scripts to confirm that an upgrade completed before
+routing traffic to new features that depend on the updated storage layout.
+Unit-test coverage for this behaviour lives in
+`src/test_issue_1647.rs` (#1647).
+
 ### 2. Smoke-Test Read Functions
 
 ```bash
