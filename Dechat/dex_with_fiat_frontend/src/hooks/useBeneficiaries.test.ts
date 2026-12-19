@@ -1,7 +1,15 @@
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
-import { renderHook, act, waitFor } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  renderHook,
+  act,
+  waitFor,
+} from '@testing-library/react';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import ErrorBoundary from '@/components/ErrorBoundary';
 import { useBeneficiaries } from './useBeneficiaries';
 
 // Mock localStorage
@@ -19,7 +27,8 @@ Object.defineProperty(window, 'localStorage', {
 describe('useBeneficiaries', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    localStorageMock.getItem.mockReturnValue(null);
+    localStorageMock.getItem.mockReset().mockReturnValue(null);
+    localStorageMock.setItem.mockReset();
   });
 
   afterEach(() => {
@@ -699,6 +708,146 @@ describe('useBeneficiaries', () => {
       // After effects run, it should have loaded from localStorage
       expect(result.current.beneficiaries).toEqual(mockBeneficiaries);
       expect(result.current.isLoaded).toBe(true);
+    });
+  });
+
+  describe('error boundary and error state handling', () => {
+    it('captures error state on API failure and clears it via clearError', async () => {
+      vi.spyOn(global, 'fetch').mockRejectedValue(new Error('API down'));
+
+      const { result } = renderHook(() =>
+        useBeneficiaries({ fetchFromApi: true, userId: 'err-user' }),
+      );
+
+      await waitFor(() => {
+        expect(result.current.isLoaded).toBe(true);
+      });
+
+      expect(result.current.error).toBeInstanceOf(Error);
+      expect(result.current.error?.message).toBe('API down');
+
+      act(() => {
+        result.current.clearError();
+      });
+
+      expect(result.current.error).toBeNull();
+    });
+
+    it('retries API fetch and recovers from error state', async () => {
+      const mockBeneficiaries = [
+        {
+          id: '1',
+          name: 'Recovered Beneficiary',
+          bankId: 1,
+          bankName: 'Bank',
+          bankCode: 'B',
+          accountNumber: '123',
+          accountName: 'Acct',
+          createdAt: 1,
+        },
+      ];
+
+      const fetchSpy = vi
+        .spyOn(global, 'fetch')
+        .mockRejectedValueOnce(new Error('Temporary failure'))
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify(mockBeneficiaries), { status: 200 }),
+        );
+
+      const { result } = renderHook(() =>
+        useBeneficiaries({ fetchFromApi: true, userId: 'retry-user' }),
+      );
+
+      await waitFor(() => {
+        expect(result.current.error?.message).toBe('Temporary failure');
+      });
+
+      act(() => {
+        result.current.retry();
+      });
+
+      await waitFor(() => {
+        expect(result.current.isLoaded).toBe(true);
+        expect(result.current.error).toBeNull();
+      });
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(result.current.beneficiaries).toEqual(mockBeneficiaries);
+    });
+
+    it('captures error state when localStorage contains malformed JSON', () => {
+      localStorageMock.getItem.mockReturnValue('{bad json');
+
+      const { result } = renderHook(() => useBeneficiaries());
+
+      expect(result.current.beneficiaries).toEqual([]);
+      expect(result.current.error).toBeInstanceOf(Error);
+    });
+
+    it('throws to an enclosing ErrorBoundary when throwOnError is true and recovers on retry', async () => {
+      const consoleErrorSpy = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
+
+      const mockBeneficiaries = [
+        {
+          id: '1',
+          name: 'Boundary Beneficiary',
+          bankId: 1,
+          bankName: 'Bank',
+          bankCode: 'B',
+          accountNumber: '123',
+          accountName: 'Acct',
+          createdAt: 1,
+        },
+      ];
+
+      let shouldFail = true;
+      vi.spyOn(global, 'fetch').mockImplementation(async () => {
+        if (shouldFail) {
+          throw new Error('Fatal beneficiaries fetch error');
+        }
+        return new Response(JSON.stringify(mockBeneficiaries), { status: 200 });
+      });
+
+      function BeneficiariesConsumer() {
+        const { beneficiaries } = useBeneficiaries({
+          fetchFromApi: true,
+          userId: 'boundary-user',
+          throwOnError: true,
+        });
+        return createElement(
+          'div',
+          { 'data-testid': 'beneficiaries-count' },
+          String(beneficiaries.length),
+        );
+      }
+
+      render(
+        createElement(ErrorBoundary, {
+          title: 'Beneficiaries Error',
+          message: 'Unable to load beneficiaries.',
+          retryLabel: 'Retry',
+          onRetry: () => {
+            shouldFail = false;
+          },
+          children: createElement(BeneficiariesConsumer),
+        }),
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Beneficiaries Error')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('beneficiaries-count')).toHaveTextContent(
+          '1',
+        );
+      });
+
+      consoleErrorSpy.mockRestore();
     });
   });
 });
