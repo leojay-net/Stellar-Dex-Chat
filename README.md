@@ -1,10 +1,12 @@
 # Stellar-Dex-Chat
 
+
+
 A decentralized exchange (DEX) interface prioritizing seamless asset-to-bank conversions leveraging AI-assisted conversations and automated Soroban smart contracts on the Stellar network.
 
 ## Quick Start
 
-For detailed installation instructions, architecture overview, and development setup, see the main documentation in [Dechat/README.md](Dechat/README.md).
+For detailed installation instructions, architecture overview, and development setup, see the main documentation in [Dechat/README.md](Dechat/README.md)
 
 ### Fastest Start (Docker)
 
@@ -17,7 +19,7 @@ docker compose up
 
 The services will be available at:
 - Frontend: http://localhost:3000
-- Soroban RPC: http://localhost:8000/soroban/rpc
+- Soroban RPC: http://localhost:8000/rpc
 - Horizon API: http://localhost:8000
 
 ## Documentation

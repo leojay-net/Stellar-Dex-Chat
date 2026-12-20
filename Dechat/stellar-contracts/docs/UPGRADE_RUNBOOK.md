@@ -66,7 +66,7 @@ Complete **every** item before proposing an upgrade.
 stellar contract build
 
 # Compute the SHA-256 hash of the optimised WASM
-WASM_FILE=target/wasm32v1-none/release/stellar_contracts.optimized.wasm
+WASM_FILE=target/wasm32v1-none/release/stellar_contracts.wasm
 sha256sum "$WASM_FILE"
 ```
 
@@ -259,6 +259,13 @@ stellar contract invoke \
   -- get_contract_version
 ```
 
+The returned integer must equal the `new_version` you passed to `propose_upgrade`.
+`get_contract_version` requires no auth and can be called by any observer at any
+time — use it in monitoring scripts to confirm that an upgrade completed before
+routing traffic to new features that depend on the updated storage layout.
+Unit-test coverage for this behaviour lives in
+`src/test_issue_1647.rs` (#1647).
+
 ### 2. Smoke-Test Read Functions
 
 ```bash
@@ -342,7 +349,7 @@ If the new WASM is already live and must be reverted:
    ```bash
    git checkout <previous-release-tag>
    stellar contract build
-  WASM_FILE=target/wasm32v1-none/release/stellar_contracts.optimized.wasm
+  WASM_FILE=target/wasm32v1-none/release/stellar_contracts.wasm
   sha256sum "$WASM_FILE"
    ```
 

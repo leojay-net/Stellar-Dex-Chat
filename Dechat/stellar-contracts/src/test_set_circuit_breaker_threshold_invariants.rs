@@ -168,3 +168,26 @@ proptest! {
             "balance {} < net_deposited {}", balance, net_deposited);
     }
 }
+
+#[test]
+fn get_circuit_breaker_threshold_returns_zero_before_set() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (_, bridge, _, _, _, _) = setup_bridge(&env);
+
+    // No threshold has been configured yet — the getter must default to 0.
+    assert_eq!(bridge.get_circuit_breaker_threshold(), 0);
+}
+
+#[test]
+fn get_circuit_breaker_threshold_returns_configured_value() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (_, bridge, _, _, _, _) = setup_bridge(&env);
+
+    bridge.set_circuit_breaker_threshold(&42_000);
+
+    assert_eq!(bridge.get_circuit_breaker_threshold(), 42_000);
+}

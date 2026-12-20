@@ -6,9 +6,27 @@ import { applyRateLimit, getClientIp } from '@/lib/rateLimit';
 import { setTransferStatus } from '@/lib/transferStore';
 import { initiateTransferSchema } from '@/lib/apiSchemas';
 
+
+
+function transferRequest(
+  body: string,
+  idempotencyKey: string | null = crypto.randomUUID(),
+) {
+  const headers = new Headers({ 'Content-Type': 'application/json' });
+  if (idempotencyKey) headers.set('X-Idempotency-Key', idempotencyKey);
+
+  return new Request('http://localhost/api/initiate-transfer', {
+    method: 'POST',
+    headers,
+    body,
+  });
+}
 const RATE_LIMIT = { maxRequests: 3, windowMs: 60_000 };
 
-const idempotencyCache = new Map<string, { result: unknown; timestamp: number }>();
+const idempotencyCache = new Map<
+  string,
+  { result: unknown; timestamp: number }
+>();
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
 export async function POST(request: NextRequest) {
@@ -119,7 +137,10 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    idempotencyCache.set(idempotencyKey, { result: data, timestamp: Date.now() });
+    idempotencyCache.set(idempotencyKey, {
+      result: data,
+      timestamp: Date.now(),
+    });
 
     return NextResponse.json({
       success: true,
