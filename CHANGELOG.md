@@ -457,6 +457,7 @@ Repo Avatar
 - **frontend:** Add shortcut help and strengthen test CI
 - Contract version/token registry, CSP origins+test, tools docs
 - **frontend:** Respect reduced motion in useFeatureFlag auto-scroll
+- **contract:** Token enumeration, granular pause, old/new setter events, pending withdrawal cap
 
 ### Fixed
 
@@ -1384,6 +1385,7 @@ Closes #1724, #1725, #1726, #1728
 - **runbook:** Note get_contract_version auth requirements and test coverage
 - **frontend:** Add useTxHistory unit tests — add/update/clear entries
 - **frontend:** Add edge-case tests — localStorage errors and no-op update
+- **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
 
 ### Deprecated
