@@ -1387,6 +1387,9 @@ Closes #1724, #1725, #1726, #1728
 - **frontend:** Add edge-case tests — localStorage errors and no-op update
 - **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
+- **changelog:** Update changelog [skip ci]
+- **readme:** Tidy heading spacing and punctuation
+- **readme:** Link branch protection doc in documentation list
 
 ### Deprecated
 
