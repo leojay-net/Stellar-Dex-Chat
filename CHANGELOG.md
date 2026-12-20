@@ -975,6 +975,9 @@ Repo Avatar
 - **api:** Webhook still compares the HMAC with !== and logs expectedHash on mismatch
 - **api:** URL-encode the reference before building the Paystack transfer/verify URL
 - **api:** GET /api/admin/auth/nonce issues unlimited nonces with no rate limit
+- **contract:** Align heartbeat replay nonce tests #1669
+- Address server env and contract tooling issues
+- **frontend:** Add error boundary support to useBeneficiaries and telemetry regression tests
 
 ### Changed
 
@@ -1381,6 +1384,7 @@ Closes #1724, #1725, #1726, #1728
 - **runbook:** Note get_contract_version auth requirements and test coverage
 - **frontend:** Add useTxHistory unit tests — add/update/clear entries
 - **frontend:** Add edge-case tests — localStorage errors and no-op update
+- **changelog:** Update changelog [skip ci]
 
 ### Deprecated
 
