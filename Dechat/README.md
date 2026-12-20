@@ -286,21 +286,4 @@ The accounting identities these tests protect are derived in
 ## Contributing!!
 Contributions and feature reviews are welcome. Please open up an issue to raise bugs or feature requests!
 
-### Repository conventions
-
-This repo takes a high volume of external contributions, so a few conventions
-keep review predictable:
-
-- **Review ownership** — the contracts and the frontend are reviewed by
-  different maintainers. Say in your PR body which of the two areas you touched
-  so the right reviewer picks it up.
-- **PR descriptions** — every PR needs a test plan: the commands you ran
-  (`cargo test`, `cargo clippy`, `pnpm typecheck`, `pnpm lint`, `pnpm test:unit`,
-  `pnpm build`) and their outcome. [`pull_request_template.md`](../.github/pull_request_template.md) in
-  `docs/` shows the shape of a fully written-up PR.
-- **Generated files** — build output (`.next/`, `target/`, `*.wasm`,
-  `tsconfig.tsbuildinfo`) is not source and does not belong in a commit. If you
-  notice one already tracked, mention it in your PR rather than deleting it as a
-  drive-by change; it is easier to review as its own fix.
-- **Scope** — one logical change per PR. Unrelated cleanups found along the way
-  are better filed as issues.
+See [CONTRIBUTING.md](../CONTRIBUTING.md#repository-conventions) for the repository conventions: review ownership, pull request descriptions, generated files and pull request scope.
