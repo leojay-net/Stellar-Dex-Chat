@@ -30,10 +30,18 @@ Before you begin, ensure you have the following installed:
 
 4. Verify the optimized WASM size is within budget:
    ```bash
-   ls -lh target/wasm32v1-none/release/stellar_contracts.wasm
+   ls -lh target/wasm32v1-none/release/stellar_contracts.optimized.wasm
    # Should be under 125 KB (125000 bytes). The Soroban mainnet limit is ~256 KB,
    # so we maintain a budget well below the protocol limit.
    ```
+
+From the repository root, generate the optimized WASM used by deployment scripts
+and TypeScript bindings for the frontend with:
+```bash
+make contracts-optimize
+make contracts-bindings
+```
+The bindings are written to `Dechat/dex_with_fiat_frontend/src/contracts/bindings/`.
 
 For more details on the architecture of our fiat bridge logic, please refer to [FIAT_BRIDGE_README.md](FIAT_BRIDGE_README.md) (if available).
 

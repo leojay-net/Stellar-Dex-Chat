@@ -60,6 +60,7 @@ pub const CONFIG_SNAPSHOT_VERSION: u32 = 2;
 #[repr(u32)]
 pub enum Error {
     Overflow = 10,
+    InvalidDivisor = 11,
 
     // --- 100 series: Initialization & State ---
     NotInitialized = 101,
