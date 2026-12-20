@@ -8,11 +8,13 @@ FRONTEND := Dechat/dex_with_fiat_frontend
 CONTRACTS := Dechat/stellar-contracts
 PNPM := pnpm --dir $(FRONTEND)
 WASM := $(CONTRACTS)/target/wasm32v1-none/release/stellar_contracts.wasm
+BINDINGS_DIR := $(FRONTEND)/src/contracts/bindings
 MAX_WASM_BYTES ?= 125000
 
 .PHONY: ci frontend-check frontend-typecheck frontend-lint frontend-build frontend-test \
 	frontend-coverage-merge frontend-e2e-build frontend-e2e contracts-fmt \
-	contracts-test contracts-clippy contracts-build contracts-size contracts-deny
+	contracts-test contracts-clippy contracts-build contracts-optimize contracts-bindings \
+	contracts-size contracts-deny
 
 .NOTPARALLEL: ci
 ci: frontend-check frontend-typecheck frontend-lint frontend-build frontend-test \
@@ -56,6 +58,12 @@ contracts-clippy:
 
 contracts-build:
 	cd $(CONTRACTS) && stellar contract build
+
+contracts-optimize: contracts-build
+	cd $(CONTRACTS) && stellar contract optimize --wasm target/wasm32v1-none/release/stellar_contracts.wasm
+
+contracts-bindings: contracts-build
+	stellar contract bindings typescript --wasm $(WASM) --output-dir $(BINDINGS_DIR)
 
 contracts-size:
 	@size=$$(wc -c < "$(WASM)") && \

@@ -45,7 +45,7 @@ pub const FIXED_POINT: i128 = 10_000_000;
 /// 1. **Intermediate Product**: Uses [`i128::checked_mul`] to catch multiplication overflow before division.
 ///    If `a * b` exceeds `i128::MAX` or is less than `i128::MIN`, the function returns [`Error::Overflow`]
 ///    instead of triggering an unhandled WASM panic.
-/// 2. **Divisor Validation**: Divisor `d` must be non-zero. A zero divisor triggers a runtime division-by-zero panic.
+/// 2. **Divisor Validation**: Divisor `d` must be positive. Non-positive divisors return [`Error::InvalidDivisor`].
 ///
 /// # Rounding Semantics (True Mathematical Floor)
 /// - **Positive Products**: Standard integer truncation (`product / d`) naturally truncates toward zero,
@@ -57,11 +57,12 @@ pub const FIXED_POINT: i128 = 10_000_000;
 /// # Arguments
 /// * `a` – Multiplicand (e.g. token amount or base value in `i128`).
 /// * `b` – Multiplier (e.g. fixed-point price or scaling factor in `i128`).
-/// * `d` – Divisor (e.g. `FIXED_POINT` or decimal denominator; must be non-zero).
+/// * `d` – Divisor (e.g. `FIXED_POINT` or decimal denominator; must be positive).
 ///
 /// # Returns
 /// * `Ok(i128)` – The floored result $\lfloor (a \times b) / d \rfloor$.
 /// * `Err(Error::Overflow)` – If the intermediate multiplication `a * b` overflows `i128`.
+/// * `Err(Error::InvalidDivisor)` – If `d` is not positive.
 ///
 /// # Examples
 /// ```
@@ -77,16 +78,18 @@ pub const FIXED_POINT: i128 = 10_000_000;
 /// assert_eq!(checked_mul_div_floor(6, 2, 3).unwrap(), 4);
 /// ```
 pub fn checked_mul_div_floor(a: i128, b: i128, d: i128) -> Result<i128, Error> {
+    if d <= 0 {
+        return Err(Error::InvalidDivisor);
+    }
     // Issue #966: use checked_mul to prevent silent overflow on large deposits
     let product = a.checked_mul(b).ok_or(Error::Overflow)?;
-    // Rust integer division already truncates toward zero.
-    // For non-negative products that equals floor; for negative products we
-    // subtract 1 if there is a remainder, giving true floor semantics.
-    Ok(if product >= 0 || product % d == 0 {
-        product / d
+    let quotient = product.checked_div(d).ok_or(Error::Overflow)?;
+    // Rust truncates toward zero; a negative non-integral quotient needs rounding down.
+    if product < 0 && product % d != 0 {
+        quotient.checked_sub(1).ok_or(Error::Overflow)
     } else {
-        product / d - 1
-    })
+        Ok(quotient)
+    }
 }
 
 /// Multiply `a` by `b`, then floor-divide by `d`, panicking on overflow.
@@ -96,15 +99,15 @@ pub fn checked_mul_div_floor(a: i128, b: i128, d: i128) -> Result<i128, Error> {
 /// panic is intended.
 ///
 /// # Panics
-/// Panics with `"mul_div_floor overflow"` if the intermediate product `a * b` overflows `i128`.
+/// Panics if the intermediate product `a * b` overflows `i128` or `d` is not positive.
 ///
 /// # Arguments
 /// * `a` – Multiplicand.
 /// * `b` – Multiplier.
-/// * `d` – Divisor (must be non-zero).
+/// * `d` – Divisor (must be positive).
 #[inline]
 pub fn mul_div_floor(a: i128, b: i128, d: i128) -> i128 {
-    checked_mul_div_floor(a, b, d).expect("mul_div_floor overflow")
+    checked_mul_div_floor(a, b, d).expect("mul_div_floor overflow or invalid divisor")
 }
 
 /// Multiply `a` by `b`, then ceiling-divide by `d` with checked intermediate arithmetic.
@@ -115,23 +118,21 @@ pub fn mul_div_floor(a: i128, b: i128, d: i128) -> i128 {
 ///
 /// # Overflow Prevention
 /// 1. **Intermediate Product**: Uses [`i128::checked_mul`] to catch `a * b` overflow.
-/// 2. **Ceiling Offset Addition**: For positive products, the ceiling formula requires adding `d - 1`
-///    to the product before dividing: `(product + d - 1) / d`. This function uses [`i128::checked_add`]
-///    on `product.checked_add(d - 1)` to prevent secondary overflow if `product` is close to `i128::MAX`.
+/// 2. **Divisor Validation**: Divisor `d` must be positive. Non-positive divisors return [`Error::InvalidDivisor`].
 ///
 /// # Rounding Semantics (Mathematical Ceiling)
-/// - **Positive Products**: Computed as `(product + d - 1) / d`.
-/// - **Negative Products**: Truncation toward zero in standard division already performs ceiling rounding
-///   for negative numbers ($\lceil -10.5 \rceil = -10$, computed as `product / d - 1` when remainder exists).
+/// - **Positive Products**: A non-zero remainder increments the truncated quotient.
+/// - **Negative Products**: Truncation toward zero already gives the mathematical ceiling.
 ///
 /// # Arguments
 /// * `a` – Multiplicand.
 /// * `b` – Multiplier.
-/// * `d` – Divisor (must be non-zero).
+/// * `d` – Divisor (must be positive).
 ///
 /// # Returns
 /// * `Ok(i128)` – The ceiling result $\lceil (a \times b) / d \rceil$.
-/// * `Err(Error::Overflow)` – If intermediate multiplication or ceiling addition overflows `i128`.
+/// * `Err(Error::Overflow)` – If the intermediate multiplication `a * b` overflows `i128`.
+/// * `Err(Error::InvalidDivisor)` – If `d` is not positive.
 ///
 /// # Examples
 /// ```
@@ -144,17 +145,17 @@ pub fn mul_div_floor(a: i128, b: i128, d: i128) -> i128 {
 /// assert_eq!(checked_mul_div_ceil(6, 2, 3).unwrap(), 4);
 /// ```
 pub fn checked_mul_div_ceil(a: i128, b: i128, d: i128) -> Result<i128, Error> {
+    if d <= 0 {
+        return Err(Error::InvalidDivisor);
+    }
     // Issue #966: use checked_mul to prevent silent overflow on large deposits
     let product = a.checked_mul(b).ok_or(Error::Overflow)?;
-    // Ceiling division: (product + d - 1) / d for positive values
-    // For negative products, we use floor semantics (same as mul_div_floor)
-    Ok(if product >= 0 {
-        product.checked_add(d - 1).ok_or(Error::Overflow)? / d
-    } else if product % d == 0 {
-        product / d
+    let quotient = product.checked_div(d).ok_or(Error::Overflow)?;
+    if product > 0 && product % d != 0 {
+        quotient.checked_add(1).ok_or(Error::Overflow)
     } else {
-        product / d - 1
-    })
+        Ok(quotient)
+    }
 }
 
 /// Multiply `a` by `b`, then ceiling-divide by `d`, panicking on overflow.
@@ -162,15 +163,15 @@ pub fn checked_mul_div_ceil(a: i128, b: i128, d: i128) -> Result<i128, Error> {
 /// Ergonomic wrapper around [`checked_mul_div_ceil`].
 ///
 /// # Panics
-/// Panics with `"mul_div_ceil overflow"` if multiplication or ceiling offset addition overflows `i128`.
+/// Panics if multiplication overflows `i128` or `d` is not positive.
 ///
 /// # Arguments
 /// * `a` – Multiplicand.
 /// * `b` – Multiplier.
-/// * `d` – Divisor (must be non-zero).
+/// * `d` – Divisor (must be positive).
 #[inline]
 pub fn mul_div_ceil(a: i128, b: i128, d: i128) -> i128 {
-    checked_mul_div_ceil(a, b, d).expect("mul_div_ceil overflow")
+    checked_mul_div_ceil(a, b, d).expect("mul_div_ceil overflow or invalid divisor")
 }
 
 /// Scale `amount` by the fraction `(numerator / denominator)`, rounding down.
@@ -207,6 +208,89 @@ pub fn scale_floor(amount: i128, numerator: i128, denominator: i128) -> i128 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
+    use soroban_sdk::{Env, I256};
+
+    #[test]
+    fn checked_mul_div_rejects_non_positive_divisors() {
+        assert_eq!(checked_mul_div_floor(1, 1, 0), Err(Error::InvalidDivisor));
+        assert_eq!(checked_mul_div_ceil(1, 1, 0), Err(Error::InvalidDivisor));
+        assert_eq!(
+            checked_mul_div_floor(i128::MIN, 1, -1),
+            Err(Error::InvalidDivisor)
+        );
+        assert_eq!(
+            checked_mul_div_ceil(i128::MIN, 1, -1),
+            Err(Error::InvalidDivisor)
+        );
+    }
+
+    #[test]
+    fn checked_mul_div_handles_i128_max_without_offset_overflow() {
+        assert_eq!(checked_mul_div_floor(i128::MAX, 1, 1), Ok(i128::MAX));
+        assert_eq!(checked_mul_div_ceil(i128::MAX, 1, 2), Ok(1_i128 << 126));
+        assert_eq!(checked_mul_div_floor(i128::MIN, 1, 1), Ok(i128::MIN));
+        assert_eq!(checked_mul_div_ceil(i128::MIN, 1, 1), Ok(i128::MIN));
+    }
+
+    #[test]
+    fn checked_mul_div_ceil_rounds_negative_toward_positive_infinity() {
+        assert_eq!(checked_mul_div_ceil(-21, 1, 2), Ok(-10));
+    }
+
+    fn i256_reference(a: i128, b: i128, d: i128) -> (i128, i128) {
+        let env = Env::default();
+        let wide_product = I256::from_i128(&env, a).mul(&I256::from_i128(&env, b));
+        let wide_divisor = I256::from_i128(&env, d);
+        let quotient = wide_product.div(&wide_divisor);
+        let has_remainder = wide_product.rem_euclid(&wide_divisor).to_i128() != Some(0);
+        let negative_product = (a < 0) != (b < 0);
+
+        let floor = if negative_product && has_remainder {
+            quotient.sub(&I256::from_i32(&env, 1))
+        } else {
+            quotient.clone()
+        };
+        let ceil = if !negative_product && has_remainder {
+            quotient.add(&I256::from_i32(&env, 1))
+        } else {
+            quotient
+        };
+
+        (floor.to_i128().unwrap(), ceil.to_i128().unwrap())
+    }
+
+    proptest! {
+        #[test]
+        fn checked_mul_div_matches_i256_reference(
+            a in any::<i64>(),
+            b in any::<i64>(),
+            d in 1_i64..=i64::MAX,
+        ) {
+            let a = i128::from(a);
+            let b = i128::from(b);
+            let d = i128::from(d);
+            let (floor, ceil) = i256_reference(a, b, d);
+            prop_assert_eq!(checked_mul_div_floor(a, b, d), Ok(floor));
+            prop_assert_eq!(checked_mul_div_ceil(a, b, d), Ok(ceil));
+        }
+
+        #[test]
+        fn checked_mul_div_matches_i256_reference_at_i128_bounds(
+            a in any::<i128>(),
+            b in -1_i128..=1,
+            d in 1_i128..=i128::MAX,
+        ) {
+            if a.checked_mul(b).is_none() {
+                prop_assert_eq!(checked_mul_div_floor(a, b, d), Err(Error::Overflow));
+                prop_assert_eq!(checked_mul_div_ceil(a, b, d), Err(Error::Overflow));
+            } else {
+                let (floor, ceil) = i256_reference(a, b, d);
+                prop_assert_eq!(checked_mul_div_floor(a, b, d), Ok(floor));
+                prop_assert_eq!(checked_mul_div_ceil(a, b, d), Ok(ceil));
+            }
+        }
+    }
 
     // ── mul_div_floor ─────────────────────────────────────────────────────
 
@@ -255,8 +339,8 @@ mod tests {
 
     #[test]
     fn mul_div_ceil_negative_product() {
-        // Negative products use floor semantics: -7 * 3 / 2 = -10.5 → -11
-        assert_eq!(mul_div_ceil(-7, 3, 2), -11);
+        // -7 * 3 / 2 = -10.5 → ceil → -10
+        assert_eq!(mul_div_ceil(-7, 3, 2), -10);
     }
 
     #[test]
