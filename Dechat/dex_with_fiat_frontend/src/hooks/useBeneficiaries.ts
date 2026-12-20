@@ -72,30 +72,37 @@ async function fetchBeneficiariesWithDedup(
   userId: string = 'current',
 ): Promise<Beneficiary[]> {
   return deduplicator.fetch(`beneficiaries:${userId}`, async () => {
-    try {
-      const response = await fetch(
-        `/api/beneficiaries?userId=${encodeURIComponent(userId)}`,
-      );
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      const data = await response.json();
-      return Array.isArray(data) ? data : [];
-    } catch (error) {
-      console.error('Failed to fetch beneficiaries:', error);
-      // Return empty array on error to allow graceful fallback
-      return [];
+    const response = await fetch(
+      `/api/beneficiaries?userId=${encodeURIComponent(userId)}`,
+    );
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
     }
+    const data = await response.json();
+    return Array.isArray(data) ? data : [];
   });
 }
 
-export function useBeneficiaries(options?: {
+export interface UseBeneficiariesOptions {
   fetchFromApi?: boolean;
   userId?: string;
-}) {
-  const { fetchFromApi = false, userId = 'current' } = options || {};
+  /**
+   * When true, re-throws captured errors during render so an enclosing React
+   * ErrorBoundary can catch them and display a fallback UI.
+   */
+  throwOnError?: boolean;
+}
+
+export function useBeneficiaries(options?: UseBeneficiariesOptions) {
+  const {
+    fetchFromApi = false,
+    userId = 'current',
+    throwOnError = false,
+  } = options || {};
   const [beneficiaries, setBeneficiaries] = useState<Beneficiary[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [selectedIndex, setSelectedIndex] = useState<number>(-1);
   const [isMounted, setIsMounted] = useState(false);
 
@@ -114,11 +121,15 @@ export function useBeneficiaries(options?: {
         const data = await fetchBeneficiariesWithDedup(userId);
         if (!cancelled) {
           setBeneficiaries(Array.isArray(data) ? data : []);
+          setError(null);
           setIsLoaded(true);
         }
-      } catch (error) {
-        console.error('Error loading beneficiaries:', error);
+      } catch (err) {
+        const normalized = err instanceof Error ? err : new Error(String(err));
+        console.error('Failed to fetch beneficiaries:', normalized);
         if (!cancelled) {
+          setBeneficiaries([]);
+          setError(normalized);
           setIsLoaded(true);
         }
       }
@@ -127,7 +138,7 @@ export function useBeneficiaries(options?: {
     return () => {
       cancelled = true;
     };
-  }, [isMounted, fetchFromApi, userId]);
+  }, [isMounted, fetchFromApi, userId, retryNonce]);
 
   // Load from localStorage if not fetching from API
   useEffect(() => {
@@ -138,11 +149,17 @@ export function useBeneficiaries(options?: {
         const parsed = JSON.parse(stored) as Beneficiary[];
         setBeneficiaries(Array.isArray(parsed) ? parsed : []);
       }
-    } catch {
+      setError(null);
+    } catch (err) {
       setBeneficiaries([]);
+      setError(
+        err instanceof Error
+          ? err
+          : new Error('Failed to load beneficiaries from storage'),
+      );
     }
     setIsLoaded(true);
-  }, [isMounted, fetchFromApi]);
+  }, [isMounted, fetchFromApi, retryNonce]);
 
   useEffect(() => {
     if (!isLoaded || typeof window === 'undefined') return;
@@ -277,9 +294,26 @@ export function useBeneficiaries(options?: {
     setSelectedIndex(-1);
   }, []);
 
+  const clearError = useCallback(() => {
+    setError(null);
+  }, []);
+
+  const retry = useCallback(() => {
+    setError(null);
+    setIsLoaded(false);
+    setRetryNonce((prev) => prev + 1);
+  }, []);
+
+  if (throwOnError && error) {
+    throw error;
+  }
+
   return {
     beneficiaries,
     isLoaded,
+    error,
+    clearError,
+    retry,
     selectedIndex,
     addBeneficiary,
     renameBeneficiary,
