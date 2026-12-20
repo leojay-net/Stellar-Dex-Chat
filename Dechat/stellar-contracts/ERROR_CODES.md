@@ -38,11 +38,13 @@ Generated from the `Error` enum in `Dechat/stellar-contracts/src/lib.rs`.
 | 318 | `SelfReferentialAddress` | Constraints | Address cannot reference itself |
 | 319 | `LimitCapCannotBeLowered` | Constraints | Cannot lower an existing limit cap |
 | 320 | `TokenAlreadyRegistered` | Constraints | `register_token` called for a token that already has a registry entry |
+| 321 | `TokenRegistryFull` | Constraints | `register_token` called while `MAX_REGISTERED_TOKENS` (50) tokens are already registered |
 | 401 | `InsufficientFunds` | Funds & Balances | Contract balance insufficient for withdrawal |
 | 402 | `NoFeesToWithdraw` | Funds & Balances | No accumulated fees to withdraw |
 | 501 | `RequestNotFound` | Withdrawal Queue | Withdrawal request does not exist |
 | 502 | `WithdrawalLocked` | Withdrawal Queue | Withdrawal request not yet unlocked |
 | 503 | `OperatorDailyLimitExceeded` | Withdrawal Queue | `withdraw` by the withdraw operator would exceed its rolling 24h `set_operator_daily_limit` cap |
+| 504 | `TooManyPendingWithdrawals` | Withdrawal Queue | `request_withdrawal` would exceed the per-user cap set with `set_max_pending_withdrawals` |
 | 601 | `ActionNotQueued` | Governance & Timelock | Admin action is not queued |
 | 602 | `ActionNotReady` | Governance & Timelock | Admin action timelock has not elapsed |
 | 605 | `UpgradeNotReady` | Governance & Timelock | Upgrade timelock has not elapsed |
@@ -73,9 +75,9 @@ Generated from the `Error` enum in `Dechat/stellar-contracts/src/lib.rs`.
 | Arithmetic | 10 | Overflow prevention |
 | Initialization | 101–104 | Contract lifecycle and state |
 | Authorization | 201–207 | Access control and permissions |
-| Constraints | 301–320 | Amount, limit, and business rule validation |
+| Constraints | 301–321 | Amount, limit, and business rule validation |
 | Funds & Balances | 401–402 | Balance checks and fee management |
-| Withdrawal Queue | 501–503 | Withdrawal request processing |
+| Withdrawal Queue | 501–504 | Withdrawal request processing |
 | Governance & Timelock | 601–602, 605–608 | Admin actions and contract upgrades |
 | External Services | 701–702, 704 | Oracle and pricing integration |
 | Quota & Migration | 801–802 | Quota enforcement and data migrations |

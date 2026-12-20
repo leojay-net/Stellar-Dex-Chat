@@ -1184,7 +1184,7 @@ fn test_event_version_constant() {
     env.mock_all_auths();
 
     let (_, bridge, _, _, _, _) = setup_bridge(&env, 1000);
-    assert_eq!(bridge.get_event_version(), 1);
+    assert_eq!(bridge.get_event_version(), 2);
 }
 
 // ── withdrawal quota tests ────────────────────────────────────────────────

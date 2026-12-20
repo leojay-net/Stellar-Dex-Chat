@@ -48,8 +48,16 @@ const DEFAULT_INACTIVITY_THRESHOLD: u32 = 1_555_200; // ~3 months (≈17 280 led
 pub const MIN_INACTIVITY_THRESHOLD: u32 = 1;
 pub const MAX_INACTIVITY_THRESHOLD: u32 = 10_000_000;
 const MIN_UPGRADE_DELAY: u32 = 1_000;
-pub const EVENT_VERSION: u32 = 1;
+/// Event schema version. v2 (Issue #1682): every admin setter event carries
+/// `old` and `new` values.
+pub const EVENT_VERSION: u32 = 2;
 pub const ESCROW_STORAGE_VERSION: u32 = 1;
+/// Maximum number of tokens that can be added with `register_token`
+/// (Issue #1680). Bounds the size of the enumeration list.
+pub const MAX_REGISTERED_TOKENS: u32 = 50;
+/// Default per-user cap on queued withdrawal requests (Issue #1683).
+/// `set_max_pending_withdrawals(0)` disables the cap.
+pub const DEFAULT_MAX_PENDING_WITHDRAWALS: u32 = 20;
 /// Schema version of [`ConfigSnapshot`]. v2 removed `allowlist_enabled`
 /// (Issue #1401).
 pub const CONFIG_SNAPSHOT_VERSION: u32 = 2;
@@ -102,6 +110,9 @@ pub enum Error {
     /// Returned by [`FiatBridge::register_token`] when the token already has a
     /// registry entry (including the primary token registered by `init`).
     TokenAlreadyRegistered = 320,
+    /// Returned by [`FiatBridge::register_token`] when [`MAX_REGISTERED_TOKENS`]
+    /// tokens are already registered (Issue #1680).
+    TokenRegistryFull = 321,
 
     // --- 400 series: Funds & Balances ---
     InsufficientFunds = 401,
@@ -113,6 +124,9 @@ pub enum Error {
     /// Returned by [`FiatBridge::withdraw`] when the withdraw operator's rolling
     /// 24h volume would exceed its [`FiatBridge::set_operator_daily_limit`] cap.
     OperatorDailyLimitExceeded = 503,
+    /// Returned by [`FiatBridge::request_withdrawal`] when the recipient already
+    /// has the maximum number of pending withdrawal requests (Issue #1683).
+    TooManyPendingWithdrawals = 504,
 
     // --- 600 series: Governance & Timelock ---
     ActionNotQueued = 601,
@@ -593,6 +607,62 @@ pub struct PausedEvent {
     pub by: Address,
 }
 
+/// Contract event `DepositsPausedEvent` (Issue #1681).
+///
+/// Topic: `deposits_paused_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `pause_deposits`.
+#[contractevent]
+#[derive(Clone, Debug)]
+pub struct DepositsPausedEvent {
+    pub version: u32,
+    pub by: Address,
+}
+
+/// Contract event `DepositsUnpausedEvent` (Issue #1681).
+///
+/// Topic: `deposits_unpaused_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `unpause_deposits`.
+#[contractevent]
+#[derive(Clone, Debug)]
+pub struct DepositsUnpausedEvent {
+    pub version: u32,
+    pub by: Address,
+}
+
+/// Contract event `WithdrawalsPausedEvent` (Issue #1681).
+///
+/// Topic: `withdrawals_paused_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `pause_withdrawals`.
+#[contractevent]
+#[derive(Clone, Debug)]
+pub struct WithdrawalsPausedEvent {
+    pub version: u32,
+    pub by: Address,
+}
+
+/// Contract event `WithdrawalsUnpausedEvent` (Issue #1681).
+///
+/// Topic: `withdrawals_unpaused_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `unpause_withdrawals`.
+#[contractevent]
+#[derive(Clone, Debug)]
+pub struct WithdrawalsUnpausedEvent {
+    pub version: u32,
+    pub by: Address,
+}
+
 /// Contract event `UnpausedEvent`.
 ///
 /// Topic: `unpaused_event` (the snake_case struct name, as `Symbol`). Data: the
@@ -633,7 +703,8 @@ pub struct AdminTransferEvent {
 #[derive(Clone, Debug)]
 pub struct SetMinDepositEvent {
     pub version: u32,
-    pub min: i128,
+    pub old: i128,
+    pub new: i128,
 }
 
 /// Contract event `SetLockPeriodEvent`.
@@ -679,7 +750,8 @@ pub struct TokenRegisteredEvent {
 pub struct OperatorDailyLimitSetEvent {
     pub version: u32,
     pub operator: Address,
-    pub limit: i128,
+    pub old: i128,
+    pub new: i128,
 }
 
 /// Contract event `SetLimitEvent`.
@@ -694,7 +766,8 @@ pub struct OperatorDailyLimitSetEvent {
 pub struct SetLimitEvent {
     pub version: u32,
     pub token: Address,
-    pub limit: i128,
+    pub old: i128,
+    pub new: i128,
     /// Admin who changed the limit (#971).
     pub by: Address,
     /// Ledger sequence (block height) at which the limit was changed (#971).
@@ -726,7 +799,8 @@ pub struct SlippageEvent {
 #[derive(Clone, Debug)]
 pub struct SlippageThresholdSetEvent {
     pub version: u32,
-    pub threshold_bps: u32,
+    pub old: u32,
+    pub new: u32,
 }
 
 /// Contract event `TelemetryEvent`.
@@ -989,7 +1063,8 @@ pub struct RescueEvent {
 #[derive(Clone, Debug)]
 pub struct QuotaSetEvent {
     pub version: u32,
-    pub quota: i128,
+    pub old: i128,
+    pub new: i128,
 }
 
 /// Contract event `QuotaResetEvent`.
@@ -1109,7 +1184,8 @@ pub struct CircuitBreakerTrippedEvent {
 #[derive(Clone, Debug)]
 pub struct SetWithdrawOperatorEvent {
     pub version: u32,
-    pub operator: Address,
+    pub old: Option<Address>,
+    pub new: Address,
 }
 
 /// Contract event `RemoveWithdrawOperatorEvent`.
@@ -1350,7 +1426,47 @@ pub struct CircuitBreakerAutoResetEvent {
 #[derive(Clone, Debug)]
 pub struct LimitMaxCapSetEvent {
     pub version: u32,
-    pub cap: i128,
+    pub old: i128,
+    pub new: i128,
+}
+
+/// Contract event `SettingUpdatedEvent` (Issue #1682).
+///
+/// Topic: `setting_updated_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Generic old/new audit event for numeric admin setters that have no
+/// dedicated event. `setting` names the parameter, `scope` is the token the
+/// value belongs to (`None` for global settings).
+///
+/// Emitted by: `set_cooldown`, `set_withdrawal_cooldown`, `set_anti_sandwich_delay`,
+/// `set_fiat_limit`, `set_withdrawal_expiry`, `set_circuit_breaker_threshold`,
+/// `set_circuit_breaker_reset_window`, `set_upgrade_delay`,
+/// `set_daily_deposit_limit`, `execute_single_admin_op_internal`.
+#[contractevent]
+#[derive(Clone, Debug)]
+pub struct SettingUpdatedEvent {
+    pub version: u32,
+    pub setting: Symbol,
+    pub scope: Option<Address>,
+    pub old: i128,
+    pub new: i128,
+}
+
+/// Contract event `OracleSetEvent` (Issue #1682).
+///
+/// Topic: `oracle_set_event` (the snake_case struct name, as `Symbol`). Data: the
+/// fields below in declaration order; `version` is always first and tracks
+/// the event payload schema (see `docs/EVENTS.md`).
+///
+/// Emitted by: `set_oracle`.
+#[contractevent]
+#[derive(Clone, Debug)]
+pub struct OracleSetEvent {
+    pub version: u32,
+    pub old: Option<Address>,
+    pub new: Address,
 }
 
 /// Contract event `FeeWithdrawalBatchNonceEvent`.
@@ -1373,6 +1489,16 @@ pub enum DataKey {
     Admin,
     PendingAdmin,
     Paused,
+    /// Issue #1681: deposits-only pause flag.
+    DepositsPaused,
+    /// Issue #1681: withdrawals-only pause flag.
+    WithdrawalsPaused,
+    /// Issue #1680: bounded `Vec<Address>` of tokens added via `register_token`.
+    RegisteredTokens,
+    /// Issue #1683: per-user cap on queued withdrawal requests.
+    MaxPendingWithdrawals,
+    /// Issue #1683: number of queued withdrawal requests for a recipient.
+    PendingWithdrawals(Address),
     Token, // Default token
     TokenRegistry(Address),
     LastDeposit(Address),
@@ -1721,7 +1847,7 @@ impl FiatBridge {
         env.storage().instance().extend_ttl(MIN_TTL, MAX_TTL);
         Self::validate_memo_hash(&env, &memo_hash)?;
         from.require_auth();
-        Self::require_not_paused(&env)?;
+        Self::require_deposits_not_paused(&env)?;
         // Reject a tripped breaker before any quota accounting or token call.
         // The rolling-volume helper below still handles lazy auto-reset.
         Self::require_circuit_breaker_clear(&env)?;
@@ -2078,7 +2204,7 @@ impl FiatBridge {
         }
         caller.require_auth();
 
-        Self::require_not_paused(&env)?;
+        Self::require_withdrawals_not_paused(&env)?;
 
         if amount <= 0 {
             return Err(Error::ZeroAmount);
@@ -2174,7 +2300,7 @@ impl FiatBridge {
         env.storage().instance().extend_ttl(MIN_TTL, MAX_TTL);
         Self::validate_memo_hash(&env, &memo_hash)?;
         let _admin = Self::require_admin(&env)?;
-        Self::require_not_paused(&env)?;
+        Self::require_withdrawals_not_paused(&env)?;
         Self::require_circuit_breaker_clear(&env)?;
 
         if amount <= 0 {
@@ -2183,6 +2309,22 @@ impl FiatBridge {
 
         // Denylist
         Self::reject_if_denied(&env, &to)?;
+
+        // Issue #1683: per-user cap on queued requests (0 disables the cap).
+        let pending_key = DataKey::PendingWithdrawals(to.clone());
+        let pending: u32 = env.storage().persistent().get(&pending_key).unwrap_or(0);
+        let max_pending: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::MaxPendingWithdrawals)
+            .unwrap_or(DEFAULT_MAX_PENDING_WITHDRAWALS);
+        if max_pending > 0 && pending >= max_pending {
+            return Err(Error::TooManyPendingWithdrawals);
+        }
+        env.storage().persistent().set(&pending_key, &(pending + 1));
+        env.storage()
+            .persistent()
+            .extend_ttl(&pending_key, MIN_TTL, MAX_TTL);
 
         // Enforce withdrawal cooldown after large deposit
         let withdraw_cooldown: u32 = env
@@ -2371,7 +2513,7 @@ impl FiatBridge {
         nonce: u64,
     ) -> Result<(), Error> {
         env.storage().instance().extend_ttl(MIN_TTL, MAX_TTL);
-        Self::require_not_paused(&env)?;
+        Self::require_withdrawals_not_paused(&env)?;
         let queue_key = DataKey::WithdrawQueue(request_id);
         if env.storage().persistent().has(&queue_key) {
             env.storage()
@@ -2537,7 +2679,7 @@ impl FiatBridge {
     /// * [`Error::TokenNotWhitelisted`] – If the associated token configuration is missing.
     pub fn cancel_withdrawal(env: Env, request_id: u64) -> Result<(), Error> {
         let _admin = Self::require_admin(&env)?;
-        Self::require_not_paused(&env)?;
+        Self::require_withdrawals_not_paused(&env)?;
         if !env
             .storage()
             .persistent()
@@ -2587,7 +2729,7 @@ impl FiatBridge {
         env.storage().instance().extend_ttl(MIN_TTL, MAX_TTL);
 
         let _admin = Self::require_admin(&env)?;
-        Self::require_not_paused(&env)?;
+        Self::require_withdrawals_not_paused(&env)?;
 
         let request: WithdrawRequest = env
             .storage()
@@ -2735,6 +2877,7 @@ impl FiatBridge {
         // Validate and increment nonce for replay protection
         Self::validate_and_increment_set_limit_nonce(&env, &admin, nonce)?;
 
+        let old_limit = config.limit;
         config.limit = limit;
         let reg_key = DataKey::TokenRegistry(token.clone());
         env.storage().persistent().set(&reg_key, &config);
@@ -2745,7 +2888,8 @@ impl FiatBridge {
         SetLimitEvent {
             version: EVENT_VERSION,
             token: token.clone(),
-            limit,
+            old: old_limit,
+            new: limit,
             by: admin.clone(),
             ledger: env.ledger().sequence(),
         }
@@ -2778,6 +2922,7 @@ impl FiatBridge {
     /// * [`Error::ExceedsLimit`] – If `daily_limit > limit`.
     /// * [`Error::SelfReferentialAddress`] – If `token` is the contract's own address.
     /// * [`Error::TokenAlreadyRegistered`] – If `token` already has a registry entry.
+    /// * [`Error::TokenRegistryFull`] – If [`MAX_REGISTERED_TOKENS`] tokens are already registered.
     pub fn register_token(
         env: Env,
         token: Address,
@@ -2809,6 +2954,22 @@ impl FiatBridge {
         if env.storage().persistent().has(&key) {
             return Err(Error::TokenAlreadyRegistered);
         }
+        // Issue #1680: bounded enumeration list, kept in persistent storage so
+        // the instance footprint does not grow with the number of tokens.
+        let list_key = DataKey::RegisteredTokens;
+        let mut registered: Vec<Address> = env
+            .storage()
+            .persistent()
+            .get(&list_key)
+            .unwrap_or_else(|| Vec::new(&env));
+        if registered.len() >= MAX_REGISTERED_TOKENS {
+            return Err(Error::TokenRegistryFull);
+        }
+        registered.push_back(token.clone());
+        env.storage().persistent().set(&list_key, &registered);
+        env.storage()
+            .persistent()
+            .extend_ttl(&list_key, MIN_TTL, MAX_TTL);
         env.storage().persistent().set(
             &key,
             &TokenConfig {
@@ -2827,6 +2988,32 @@ impl FiatBridge {
         }
         .publish(&env);
         Ok(())
+    }
+
+    /// Returns up to `limit` tokens added with
+    /// [`register_token`](FiatBridge::register_token), starting at index
+    /// `start`, in registration order (Issue #1680). The primary token set by
+    /// `init` is not part of this list. An out-of-range `start` yields an
+    /// empty list.
+    pub fn get_registered_tokens(env: Env, start: u32, limit: u32) -> Vec<Address> {
+        let all: Vec<Address> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::RegisteredTokens)
+            .unwrap_or_else(|| Vec::new(&env));
+        let end = start.saturating_add(limit).min(all.len());
+        if start >= end {
+            return Vec::new(&env);
+        }
+        all.slice(start..end)
+    }
+
+    /// Number of tokens added with [`register_token`](FiatBridge::register_token).
+    pub fn get_registered_tokens_count(env: Env) -> u32 {
+        env.storage()
+            .persistent()
+            .get::<_, Vec<Address>>(&DataKey::RegisteredTokens)
+            .map_or(0, |v| v.len())
     }
 
     /// Returns the registry entry (limits and accounting totals) for `token`,
@@ -2956,10 +3143,16 @@ impl FiatBridge {
         if min < 1 {
             return Err(Error::BelowMinimum);
         }
+        let old: i128 = env
+            .storage()
+            .instance()
+            .get(&DataKey::MinDeposit)
+            .unwrap_or(1);
         env.storage().instance().set(&DataKey::MinDeposit, &min);
         SetMinDepositEvent {
             version: EVENT_VERSION,
-            min,
+            old,
+            new: min,
         }
         .publish(&env);
         Ok(())
@@ -2989,10 +3182,12 @@ impl FiatBridge {
         if limit_per_day > config.limit {
             return Err(Error::ExceedsLimit);
         }
+        let old = config.daily_deposit_limit;
         config.daily_deposit_limit = limit_per_day;
         env.storage()
             .persistent()
-            .set(&DataKey::TokenRegistry(token), &config);
+            .set(&DataKey::TokenRegistry(token.clone()), &config);
+        Self::emit_setting(&env, "daily_deposit", Some(token), old, limit_per_day);
         Ok(())
     }
 
@@ -3004,9 +3199,15 @@ impl FiatBridge {
             return Err(Error::InvalidAmount);
         }
 
+        let old: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::CooldownLedgers)
+            .unwrap_or(0);
         env.storage()
             .instance()
             .set(&DataKey::CooldownLedgers, &ledgers);
+        Self::emit_setting(&env, "cooldown", None, old as i128, ledgers as i128);
         Ok(())
     }
 
@@ -3030,12 +3231,30 @@ impl FiatBridge {
             return Err(Error::InvalidAmount);
         }
 
+        let old_ledgers: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::WithdrawCooldownLedgers)
+            .unwrap_or(0);
+        let old_threshold: i128 = env
+            .storage()
+            .instance()
+            .get(&DataKey::WithdrawCooldownThreshold)
+            .unwrap_or(0);
         env.storage()
             .instance()
             .set(&DataKey::WithdrawCooldownLedgers, &ledgers);
         env.storage()
             .instance()
             .set(&DataKey::WithdrawCooldownThreshold, &threshold);
+        Self::emit_setting(
+            &env,
+            "wd_cooldown",
+            None,
+            old_ledgers as i128,
+            ledgers as i128,
+        );
+        Self::emit_setting(&env, "wd_cd_threshold", None, old_threshold, threshold);
         Ok(())
     }
 
@@ -3079,6 +3298,80 @@ impl FiatBridge {
         Ok(())
     }
 
+    /// Pauses deposits only; withdrawals keep working (Issue #1681).
+    ///
+    /// Granular flags are independent of the global [`pause`](FiatBridge::pause)
+    /// flag: an operation is blocked when the global flag **or** its own flag is
+    /// set. `unpause` only clears the global flag and never lifts these.
+    pub fn pause_deposits(env: Env) -> Result<(), Error> {
+        let admin = Self::require_admin(&env)?;
+        env.storage()
+            .instance()
+            .set(&DataKey::DepositsPaused, &true);
+        DepositsPausedEvent {
+            version: EVENT_VERSION,
+            by: admin,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Clears the deposits-only pause flag (Issue #1681). Deposits stay blocked
+    /// while the global pause flag is set.
+    pub fn unpause_deposits(env: Env) -> Result<(), Error> {
+        let admin = Self::require_admin(&env)?;
+        env.storage()
+            .instance()
+            .set(&DataKey::DepositsPaused, &false);
+        DepositsUnpausedEvent {
+            version: EVENT_VERSION,
+            by: admin,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Pauses withdrawals only (`withdraw`, `request_withdrawal`,
+    /// `execute_withdrawal`, `cancel_withdrawal`, `reclaim_expired_withdrawal`);
+    /// deposits keep working (Issue #1681).
+    pub fn pause_withdrawals(env: Env) -> Result<(), Error> {
+        let admin = Self::require_admin(&env)?;
+        env.storage()
+            .instance()
+            .set(&DataKey::WithdrawalsPaused, &true);
+        WithdrawalsPausedEvent {
+            version: EVENT_VERSION,
+            by: admin,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Clears the withdrawals-only pause flag (Issue #1681). Withdrawals stay
+    /// blocked while the global pause flag is set.
+    pub fn unpause_withdrawals(env: Env) -> Result<(), Error> {
+        let admin = Self::require_admin(&env)?;
+        env.storage()
+            .instance()
+            .set(&DataKey::WithdrawalsPaused, &false);
+        WithdrawalsUnpausedEvent {
+            version: EVENT_VERSION,
+            by: admin,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Whether deposits are currently blocked (global pause or deposits pause).
+    pub fn are_deposits_paused(env: Env) -> bool {
+        Self::is_flag_paused(&env, DataKey::DepositsPaused)
+    }
+
+    /// Whether withdrawals are currently blocked (global pause or withdrawals pause).
+    pub fn are_withdrawals_paused(env: Env) -> bool {
+        Self::is_flag_paused(&env, DataKey::WithdrawalsPaused)
+    }
+
     pub fn unpause(env: Env) -> Result<(), Error> {
         let admin = Self::require_admin(&env)?;
         env.storage().instance().set(&DataKey::Paused, &false);
@@ -3110,6 +3403,36 @@ impl FiatBridge {
         Ok(count)
     }
 
+    /// Sets the per-user cap on queued withdrawal requests (Issue #1683).
+    /// `0` disables the cap; the default is [`DEFAULT_MAX_PENDING_WITHDRAWALS`].
+    /// Lowering the cap never evicts requests already queued; it only blocks
+    /// new ones until the user's pending count drops below it.
+    pub fn set_max_pending_withdrawals(env: Env, max: u32) -> Result<(), Error> {
+        let _admin = Self::require_admin(&env)?;
+        let old = Self::get_max_pending_withdrawals(env.clone());
+        env.storage()
+            .instance()
+            .set(&DataKey::MaxPendingWithdrawals, &max);
+        Self::emit_setting(&env, "max_pending_wd", None, old as i128, max as i128);
+        Ok(())
+    }
+
+    /// Per-user cap on queued withdrawal requests (`0` = unlimited).
+    pub fn get_max_pending_withdrawals(env: Env) -> u32 {
+        env.storage()
+            .instance()
+            .get(&DataKey::MaxPendingWithdrawals)
+            .unwrap_or(DEFAULT_MAX_PENDING_WITHDRAWALS)
+    }
+
+    /// Number of withdrawal requests currently queued for `user`.
+    pub fn get_pending_withdrawal_count(env: Env, user: Address) -> u32 {
+        env.storage()
+            .persistent()
+            .get(&DataKey::PendingWithdrawals(user))
+            .unwrap_or(0)
+    }
+
     /// Set the anti-sandwich delay in ledgers. Use 0 to disable. Requires admin.
     ///
     /// The delay is enforced by [`execute_withdrawal`](FiatBridge::execute_withdrawal), not by
@@ -3128,9 +3451,15 @@ impl FiatBridge {
             return Err(Error::InvalidAmount);
         }
 
+        let old: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::AntiSandwichDelay)
+            .unwrap_or(0);
         env.storage()
             .instance()
             .set(&DataKey::AntiSandwichDelay, &ledgers);
+        Self::emit_setting(&env, "anti_sandwich", None, old as i128, ledgers as i128);
         Ok(())
     }
 
@@ -3196,7 +3525,14 @@ impl FiatBridge {
             return Err(Error::SelfReferentialAddress);
         }
 
+        let old: Option<Address> = env.storage().instance().get(&DataKey::Oracle);
         env.storage().instance().set(&DataKey::Oracle, &oracle);
+        OracleSetEvent {
+            version: EVENT_VERSION,
+            old,
+            new: oracle,
+        }
+        .publish(&env);
         Ok(())
     }
 
@@ -3205,9 +3541,15 @@ impl FiatBridge {
         if limit_usd_cents < 0 {
             return Err(Error::InvalidAmount);
         }
+        let old: i128 = env
+            .storage()
+            .instance()
+            .get(&DataKey::FiatLimit)
+            .unwrap_or(0);
         env.storage()
             .instance()
             .set(&DataKey::FiatLimit, &limit_usd_cents);
+        Self::emit_setting(&env, "fiat_limit", None, old, limit_usd_cents);
         Ok(())
     }
 
@@ -4897,12 +5239,18 @@ impl FiatBridge {
             return Err(Error::SlippageTooHigh);
         }
 
+        let old: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::SlippageThreshold)
+            .unwrap_or(0);
         env.storage()
             .instance()
             .set(&DataKey::SlippageThreshold, &threshold_bps);
         SlippageThresholdSetEvent {
             version: EVENT_VERSION,
-            threshold_bps,
+            old,
+            new: threshold_bps,
         }
         .publish(&env);
         Ok(())
@@ -5166,12 +5514,18 @@ impl FiatBridge {
     pub fn set_withdrawal_quota(env: Env, quota: i128) -> Result<(), Error> {
         env.storage().instance().extend_ttl(MIN_TTL, MAX_TTL);
         let _admin = Self::require_admin(&env)?;
+        let old: i128 = env
+            .storage()
+            .instance()
+            .get(&DataKey::WithdrawalQuota)
+            .unwrap_or(0);
         env.storage()
             .instance()
             .set(&DataKey::WithdrawalQuota, &quota);
         QuotaSetEvent {
             version: EVENT_VERSION,
-            quota,
+            old,
+            new: quota,
         }
         .publish(&env);
         Ok(())
@@ -5190,9 +5544,15 @@ impl FiatBridge {
     /// (`WITHDRAWAL_EXPIRY_WINDOW_LEDGERS`).
     pub fn set_withdrawal_expiry(env: Env, ledgers: u32) -> Result<(), Error> {
         let _admin = Self::require_admin(&env)?;
+        let old: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::WithdrawalExpiryWindow)
+            .unwrap_or(0);
         env.storage()
             .instance()
             .set(&DataKey::WithdrawalExpiryWindow, &ledgers);
+        Self::emit_setting(&env, "wd_expiry", None, old as i128, ledgers as i128);
         Ok(())
     }
 
@@ -5269,6 +5629,38 @@ impl FiatBridge {
         }
         .publish(env);
 
+        Ok(())
+    }
+
+    /// Publishes a [`SettingUpdatedEvent`] (Issue #1682).
+    fn emit_setting(env: &Env, name: &str, scope: Option<Address>, old: i128, new: i128) {
+        SettingUpdatedEvent {
+            version: EVENT_VERSION,
+            setting: Symbol::new(env, name),
+            scope,
+            old,
+            new,
+        }
+        .publish(env);
+    }
+
+    /// Global pause flag OR the given granular flag (Issue #1681).
+    fn is_flag_paused(env: &Env, granular: DataKey) -> bool {
+        let get = |k: DataKey| env.storage().instance().get(&k).unwrap_or(false);
+        get(DataKey::Paused) || get(granular)
+    }
+
+    fn require_deposits_not_paused(env: &Env) -> Result<(), Error> {
+        if Self::is_flag_paused(env, DataKey::DepositsPaused) {
+            return Err(Error::ContractPaused);
+        }
+        Ok(())
+    }
+
+    fn require_withdrawals_not_paused(env: &Env) -> Result<(), Error> {
+        if Self::is_flag_paused(env, DataKey::WithdrawalsPaused) {
+            return Err(Error::ContractPaused);
+        }
         Ok(())
     }
 
@@ -5351,6 +5743,15 @@ impl FiatBridge {
         env.storage()
             .persistent()
             .remove(&DataKey::WithdrawQueue(request_id));
+
+        // Issue #1683: release the recipient's pending-request slot.
+        let pending_key = DataKey::PendingWithdrawals(request.to.clone());
+        let pending: u32 = env.storage().persistent().get(&pending_key).unwrap_or(0);
+        if pending > 1 {
+            env.storage().persistent().set(&pending_key, &(pending - 1));
+        } else {
+            env.storage().persistent().remove(&pending_key);
+        }
 
         let queue_len: u64 = env
             .storage()
@@ -5693,9 +6094,15 @@ impl FiatBridge {
 
         if *op_name == Symbol::new(env, "set_cooldown") {
             let ledgers = Self::bytes_to_u32(env, &op.payload)?;
+            let old: u32 = env
+                .storage()
+                .instance()
+                .get(&DataKey::CooldownLedgers)
+                .unwrap_or(0);
             env.storage()
                 .instance()
                 .set(&DataKey::CooldownLedgers, &ledgers);
+            Self::emit_setting(env, "cooldown", None, old as i128, ledgers as i128);
             Ok(())
         } else if *op_name == Symbol::new(env, "set_lock") {
             let ledgers = Self::bytes_to_u32(env, &op.payload)?;
@@ -5717,15 +6124,32 @@ impl FiatBridge {
             Ok(())
         } else if *op_name == Symbol::new(env, "set_quota") {
             let quota = Self::bytes_to_i128(env, &op.payload)?;
+            let old: i128 = env
+                .storage()
+                .instance()
+                .get(&DataKey::WithdrawalQuota)
+                .unwrap_or(0);
             env.storage()
                 .instance()
                 .set(&DataKey::WithdrawalQuota, &quota);
+            QuotaSetEvent {
+                version: EVENT_VERSION,
+                old,
+                new: quota,
+            }
+            .publish(env);
             Ok(())
         } else if *op_name == Symbol::new(env, "set_sandwich") {
             let ledgers = Self::bytes_to_u32(env, &op.payload)?;
+            let old: u32 = env
+                .storage()
+                .instance()
+                .get(&DataKey::AntiSandwichDelay)
+                .unwrap_or(0);
             env.storage()
                 .instance()
                 .set(&DataKey::AntiSandwichDelay, &ledgers);
+            Self::emit_setting(env, "anti_sandwich", None, old as i128, ledgers as i128);
             Ok(())
         } else if *op_name == Symbol::new(env, "set_slippage_threshold") {
             let threshold_bps = Self::bytes_to_u32(env, &op.payload)?;
@@ -5733,12 +6157,18 @@ impl FiatBridge {
             if threshold_bps > 10000 {
                 return Err(Error::SlippageTooHigh);
             }
+            let old: u32 = env
+                .storage()
+                .instance()
+                .get(&DataKey::SlippageThreshold)
+                .unwrap_or(0);
             env.storage()
                 .instance()
                 .set(&DataKey::SlippageThreshold, &threshold_bps);
             SlippageThresholdSetEvent {
                 version: EVENT_VERSION,
-                threshold_bps,
+                old,
+                new: threshold_bps,
             }
             .publish(env);
             Ok(())
@@ -5767,6 +6197,7 @@ impl FiatBridge {
                 .persistent()
                 .get(&DataKey::TokenRegistry(token.clone()))
                 .ok_or(Error::TokenNotWhitelisted)?;
+            let old_limit = config.limit;
             config.limit = limit;
             let reg_key = DataKey::TokenRegistry(token.clone());
             env.storage().persistent().set(&reg_key, &config);
@@ -5776,7 +6207,8 @@ impl FiatBridge {
             SetLimitEvent {
                 version: EVENT_VERSION,
                 token,
-                limit,
+                old: old_limit,
+                new: limit,
                 by: env.current_contract_address(),
                 ledger: env.ledger().sequence(),
             }
@@ -5891,9 +6323,15 @@ impl FiatBridge {
     /// for that operational action.
     pub fn set_circuit_breaker_threshold(env: Env, threshold: i128) -> Result<(), Error> {
         let _admin = Self::require_admin(&env)?;
+        let old: i128 = env
+            .storage()
+            .instance()
+            .get(&DataKey::CircuitBreakerThreshold)
+            .unwrap_or(0);
         env.storage()
             .instance()
             .set(&DataKey::CircuitBreakerThreshold, &threshold);
+        Self::emit_setting(&env, "cb_threshold", None, old, threshold);
         Ok(())
     }
 
@@ -5912,9 +6350,15 @@ impl FiatBridge {
     /// forward before the next guarded operation resumes.
     pub fn set_circuit_breaker_reset_window(env: Env, ledgers: u32) -> Result<(), Error> {
         let _admin = Self::require_admin(&env)?;
+        let old: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::CircuitBreakerResetWindow)
+            .unwrap_or(0);
         env.storage()
             .instance()
             .set(&DataKey::CircuitBreakerResetWindow, &ledgers);
+        Self::emit_setting(&env, "cb_reset_window", None, old as i128, ledgers as i128);
         Ok(())
     }
 
@@ -6173,12 +6617,14 @@ impl FiatBridge {
             return Err(Error::InvalidRecipient);
         }
 
+        let old: Option<Address> = env.storage().instance().get(&DataKey::WithdrawOperator);
         env.storage()
             .instance()
             .set(&DataKey::WithdrawOperator, &operator);
         SetWithdrawOperatorEvent {
             version: EVENT_VERSION,
-            operator: operator.clone(),
+            old,
+            new: operator.clone(),
         }
         .publish(&env);
         Ok(())
@@ -6208,9 +6654,15 @@ impl FiatBridge {
         if ledgers < MIN_UPGRADE_DELAY {
             return Err(Error::UpgradeDelayTooShort);
         }
+        let old: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::UpgradeDelay)
+            .unwrap_or(MIN_UPGRADE_DELAY);
         env.storage()
             .instance()
             .set(&DataKey::UpgradeDelay, &ledgers);
+        Self::emit_setting(&env, "upgrade_delay", None, old as i128, ledgers as i128);
         Ok(())
     }
 
@@ -6725,7 +7177,8 @@ impl FiatBridge {
         env.storage().instance().set(&DataKey::LimitMaxCap, &cap);
         LimitMaxCapSetEvent {
             version: EVENT_VERSION,
-            cap,
+            old: current_limit,
+            new: cap,
         }
         .publish(&env);
         Ok(())
@@ -6756,13 +7209,19 @@ impl FiatBridge {
         if limit < 0 {
             return Err(Error::InvalidAmount);
         }
+        let old: i128 = env
+            .storage()
+            .instance()
+            .get(&DataKey::OperatorDailyLimit(operator.clone()))
+            .unwrap_or(0);
         env.storage()
             .instance()
             .set(&DataKey::OperatorDailyLimit(operator.clone()), &limit);
         OperatorDailyLimitSetEvent {
             version: EVENT_VERSION,
             operator,
-            limit,
+            old,
+            new: limit,
         }
         .publish(&env);
         Ok(())
@@ -6990,3 +7449,6 @@ mod test_issue_1647;
 
 #[cfg(test)]
 mod test_heartbeat_replay;
+
+#[cfg(test)]
+mod test_issues_1680_1681_1682_1683;

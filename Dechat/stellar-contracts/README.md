@@ -20,6 +20,18 @@ This directory contains the Soroban smart contracts for the Stellar DEX Chat app
 
 ---
 
+## Event schema
+
+`get_event_version()` returns **2**. Since v2 (Issue #1682) every admin setter event carries `old` and `new` values so auditors can see what changed. Setters without a dedicated event emit `SettingUpdatedEvent { setting, scope, old, new }`, and `set_oracle` emits `OracleSetEvent`. v2 replaces the single value field of `SetMinDepositEvent`, `SetLimitEvent`, `QuotaSetEvent`, `SlippageThresholdSetEvent`, `LimitMaxCapSetEvent`, `OperatorDailyLimitSetEvent` and `SetWithdrawOperatorEvent` with `old` / `new`. The full table and migration notes are in [docs/EVENTS.md](./docs/EVENTS.md).
+
+## Token registry, granular pause and withdrawal cap
+
+- `get_registered_tokens(start, limit)` / `get_registered_tokens_count()` enumerate tokens added with `register_token` (up to 50, in registration order; the primary token from `init` is not included).
+- `pause_deposits` / `pause_withdrawals` (and their `unpause_*` counterparts) stop one direction while the other keeps working; `pause` still stops both. See [docs/EVENTS.md](./docs/EVENTS.md#granular-pause-issue-1681) for the precedence rules.
+- `set_max_pending_withdrawals(max)` caps queued withdrawal requests per recipient (default 20, `0` disables). Requests over the cap fail with `TooManyPendingWithdrawals` (504); execute, cancel and reclaim free a slot.
+
+---
+
 ## Architecture Diagram
 
 The diagram below shows the complete **FiatBridge** flow: from a user deposit through receipt issuance, withdrawal queue, and admin operations.
