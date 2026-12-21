@@ -2721,10 +2721,12 @@ impl FiatBridge {
     /// Reclaim an expired withdrawal request.
     ///
     /// An admin may call this when a queued withdrawal has not been executed
-    /// within the expiry window. The request is removed from the queue and
-    /// the reserved liability is released back to the pool. Funds stay in
-    /// escrow — they are NOT returned to the depositor. Use `rescue_token`
-    /// or a manual `withdraw` if repatriation is needed.
+    /// within the expiry window. The request is removed from the queue, the
+    /// reserved liability is released back to the pool, and `request.amount`
+    /// is credited to the user's `UserAvailableBalance` so they can submit a
+    /// new withdrawal request. No token transfer occurs — funds remain in the
+    /// contract's escrow and the user retains full access to them through
+    /// their available balance.
     pub fn reclaim_expired_withdrawal(env: Env, request_id: u64) -> Result<(), Error> {
         env.storage().instance().extend_ttl(MIN_TTL, MAX_TTL);
 

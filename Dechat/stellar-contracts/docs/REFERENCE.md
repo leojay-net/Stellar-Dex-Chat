@@ -604,13 +604,17 @@ pub fn cancel_withdrawal(env: Env, request_id: u64) -> Result<(), Error>
 pub fn reclaim_expired_withdrawal(env: Env, request_id: u64) -> Result<(), Error>
 ```
 
-**Purpose**: Reclaim an expired withdrawal request.
+**Purpose**: Reclaim an expired withdrawal request. The request is removed
+from the queue, the reserved liability is released back to the pool, and the
+amount is credited to the user's available balance so they can submit a new
+withdrawal. No token transfer occurs — funds remain in escrow and the user
+retains full access through their available balance.
 
 **Parameters**:
 
 | Parameter | Type | Description |
 |---|---|---|
-| `request_id` | `u64` | Input parameter `request_id` of type `u64`. |
+| `request_id` | `u64` | ID of the expired withdrawal request to reclaim. |
 
 **Return Value**: `Result<(), Error>`
 
@@ -622,7 +626,9 @@ pub fn reclaim_expired_withdrawal(env: Env, request_id: u64) -> Result<(), Error
 **Events Emitted**:
 `WithdrawalExpiredEvent`
 
-**Storage Effects**: Instance storage updated
+**Storage Effects**: Removes the request from the withdraw queue; credits
+`request.amount` to `UserAvailableBalance(to, token)`; releases the
+corresponding pool liability.
 
 **Associated Test File**: [`src/test_reclaim_expired_withdrawal_invariants.rs`](../src/test_reclaim_expired_withdrawal_invariants.rs)
 
