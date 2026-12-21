@@ -65,7 +65,11 @@ pub const FIXED_POINT: i128 = 10_000_000;
 /// * `Err(Error::InvalidDivisor)` – If `d` is not positive.
 ///
 /// # Examples
-/// ```
+///
+/// The crate is `cdylib`-only, so these examples cannot run as doctests.
+/// Equivalent unit tests live in the `tests` submodule below.
+///
+/// ```ignore
 /// use crate::math::{checked_mul_div_floor, FIXED_POINT};
 ///
 /// // 7 * 3 / 2 = 10.5 -> floor -> 10
@@ -135,7 +139,11 @@ pub fn mul_div_floor(a: i128, b: i128, d: i128) -> i128 {
 /// * `Err(Error::InvalidDivisor)` – If `d` is not positive.
 ///
 /// # Examples
-/// ```
+///
+/// The crate is `cdylib`-only, so these examples cannot run as doctests.
+/// Equivalent unit tests live in the `tests` submodule below.
+///
+/// ```ignore
 /// use crate::math::checked_mul_div_ceil;
 ///
 /// // 7 * 3 / 2 = 10.5 -> ceil -> 11
@@ -191,7 +199,11 @@ pub fn mul_div_ceil(a: i128, b: i128, d: i128) -> i128 {
 /// * `denominator` – Denominator of the scaling fraction (must not be zero).
 ///
 /// # Examples
-/// ```
+///
+/// The crate is `cdylib`-only, so these examples cannot run as doctests.
+/// Equivalent unit tests live in the `tests` submodule below.
+///
+/// ```ignore
 /// use crate::math::scale_floor;
 ///
 /// // Scale 1000 by 3/4 -> 750

@@ -27,7 +27,93 @@ Scope: the `FiatBridge` Soroban contract in `src/lib.rs`. For reporting vulnerab
 
 Tests for these live in `src/test_*.rs` (for example `test_denylist_invariants.rs`, `test_heartbeat_replay.rs`, `test_fee_withdrawal_nonce.rs`).
 
+## Permissionless entrypoints
+
+The five entrypoints below require **no admin or operator auth** from the caller (or at most per-item operator auth inside a batch). Each is analysed for griefing and front-running. Cross-reference the role matrix in [`admin_auth_guide.md`](../admin_auth_guide.md).
+
+### `execute_withdrawal`
+
+**Who can call it:** Anyone who knows a valid withdrawal request ID.
+
+**What they can influence:**
+- An attacker can force execution of a queued withdrawal ahead of the natural processing order.
+- With `expected_price > 0`, the caller supplies the oracle price assertion; a caller who omits slippage protection (passes `0`) accepts any price, which the contract does not block.
+- Partial execution is accepted when `partial == true`; a caller can deliberately execute small partial amounts, increasing the queue entry count and the gas cost of future full executions.
+
+**Mitigations:**
+- The recipient is fixed in the withdrawal request at creation time; forcing execution cannot redirect funds.
+- The `withdrawal_execution_nonce` consumed per execution prevents replay of the same execution call.
+- The lock period (`set_lock_period`) means the caller cannot advance execution past the timelock.
+- Circuit breaker (`require_circuit_breaker_clear`) halts the function when the rolling withdrawal volume is exceeded.
+- Partial griefing is bounded by the `WithdrawalThreshold` and the queue depth limit.
+
+**Linked issues:** #1925 (heartbeat/circuit-breaker interaction), #1912 (queue head advancement).
+
+---
+
+### `execute_multisig_action`
+
+**Who can call it:** Anyone who knows a valid proposal ID after the required approvals have been collected.
+
+**What they can influence:**
+- A caller can race the multisig signers and execute a proposal the moment enough approvals land, potentially before signers intended to execute.
+- If a signer changes their mind after approving, a hostile caller can execute before the signer revokes.
+
+**Mitigations:**
+- Proposals require `threshold` approvals from the registered signer set (`get_multisig_signers`).
+- Each proposal is keyed by a unique salt and can only be executed once (`ProposalAlreadyExecuted`).
+- Signers can revoke individual approvals with `revoke_multisig_approval` before execution.
+- The proposal payload is hashed and verified at execution time, so the caller cannot alter the action.
+
+---
+
+### `execute_upgrade`
+
+**Who can call it:** Anyone, once the upgrade timelock has expired.
+
+**What they can influence:**
+- A caller can trigger the WASM upgrade at any point after `UpgradeReadyAt`; there is no second-party confirmation required at execution time.
+- Front-running: a monitor watching the ledger can execute an upgrade immediately after it becomes eligible, before the admin can cancel it.
+
+**Mitigations:**
+- Upgrades are proposed by the admin with a mandatory delay (`set_upgrade_timelock`).
+- The admin can cancel a pending upgrade with `cancel_upgrade` before it is executed.
+- The new WASM hash is committed at proposal time; the caller cannot substitute a different hash.
+- Upgrade events (`UpgradeExecutedEvent`) allow off-chain monitoring for unexpected executions.
+
+---
+
+### `trigger_emergency_recovery`
+
+**Who can call it:** Anyone, when emergency recovery conditions are satisfied.
+
+**What they can influence:**
+- A caller can initiate an emergency recovery at any time the preconditions are met, potentially forcing a state transition the admin did not yet intend.
+
+**Mitigations:**
+- Preconditions are checked strictly in code (e.g. operator set is below minimum, or the contract has been paused beyond a threshold).
+- Recovery state transitions are limited to safe, pre-defined paths that do not transfer funds out.
+- The admin can resolve the triggering condition before the caller acts (e.g. by adding an operator or unpausing).
+
+---
+
+### `heartbeat_batch`
+
+**Who can call it:** Each item in the batch requires auth from the individual operator named in that item; the outer batch call requires no additional caller auth.
+
+**What they can influence:**
+- An attacker cannot heartbeat on behalf of an operator they do not control (each item requires that operator's signature).
+- A caller can submit a batch of heartbeats for operators they do control, keeping those operators active while blocking others.
+
+**Mitigations:**
+- Per-item `operator.require_auth()` inside `heartbeat_batch` prevents spoofing.
+- `prune_inactive_operators_internal` only removes operators that have missed `InactivityThreshold` ledgers without a heartbeat.
+- **Known interaction (see issue #1925):** When the circuit breaker is tripped with auto-reset disabled (`reset_window == u32::MAX`), `require_circuit_breaker_clear` at the top of `heartbeat` and `heartbeat_batch` blocks all heartbeats. Operators cannot prove liveness, and `prune_inactive_operators_internal` (run on every `set_operator`) may deactivate them once `InactivityThreshold` passes. The chosen resolution is documented in issue #1925.
+
+---
+
 ## Residual risks
 - A fully compromised admin that waits out the action delay.
 - Tokens that break the standard interface in ways `check_invariants` cannot see.
 - Oracle correctness for fiat limits (`set_oracle`, `set_fiat_limit`).
+- Partial-execution griefing on `execute_withdrawal` is bounded but not eliminated.
