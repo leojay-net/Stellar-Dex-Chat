@@ -56,15 +56,21 @@ export function usePaystackWebhookStatus() {
             severity: 'success',
             durationMs: 5000,
           });
+          eventSource.close();
           return;
         }
 
-        if (payload.status === 'failed' || payload.status === 'reversed') {
+        if (
+          payload.status === 'failed' ||
+          payload.status === 'reversed' ||
+          payload.status === 'cancelled'
+        ) {
           addToastRef.current({
             message: 'Payment failed – please retry',
             severity: 'error',
             durationMs: 5000,
           });
+          eventSource.close();
         }
       } catch (error) {
         console.error('Failed to parse payment status event:', error);
