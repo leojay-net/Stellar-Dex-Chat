@@ -981,6 +981,7 @@ Repo Avatar
 - Address server env and contract tooling issues
 - **frontend:** Add error boundary support to useBeneficiaries and telemetry regression tests
 - Mark cdylib doctests ignore, add multi-token guide, threat model, storage docs
+- **contracts:** Timelock remaining admin setters
 
 ### Changed
 
@@ -1401,6 +1402,7 @@ Closes #1724, #1725, #1726, #1728
 - **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
 - **frontend:** Add unit tests for performanceBench.ts
+- **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
