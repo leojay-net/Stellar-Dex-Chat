@@ -7441,6 +7441,9 @@ mod test;
 mod test_oracle_staleness;
 
 #[cfg(test)]
+mod test_oracle_failure_modes;
+
+#[cfg(test)]
 mod test_set_max_operators_event;
 
 #[cfg(test)]
