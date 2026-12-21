@@ -4,7 +4,7 @@ import {
   convertFiatToCrypto as realConvertFiatToCrypto,
 } from './cryptoPriceService';
 
-// const PAYSTACK_BASE_URL = 'https://api.paystack.co'; // Unused but kept for reference
+
 
 export interface Bank {
   id: number;
