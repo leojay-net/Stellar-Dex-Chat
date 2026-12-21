@@ -1398,6 +1398,8 @@ Closes #1724, #1725, #1726, #1728
 - **frontend:** Add unit tests for offlineStatusSchema
 - **contracts:** Cover oracle failure modes in deposit and execute_withdrawal
 - **changelog:** Update changelog [skip ci]
+- **changelog:** Update changelog [skip ci]
+- **frontend:** Add unit tests for performanceBench.ts
 
 ### Deprecated
 
