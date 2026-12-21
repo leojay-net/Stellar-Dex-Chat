@@ -162,6 +162,23 @@ fn accounting(bridge: &FiatBridgeClient<'_>) -> AccountingFingerprint {
     }
 }
 
+/// Register and initialise a bridge; returns its address, client and admin.
+fn setup_bridge_with_admin(env: &Env) -> (Address, FiatBridgeClient<'_>, Address) {
+    let admin = Address::generate(env);
+    let (token_client, _token_admin) = create_token_contract(env, &admin);
+    let token_address = token_client.address.clone();
+
+    let contract_id = env.register(FiatBridge, ());
+    let client = FiatBridgeClient::new(env, &contract_id);
+
+    let mut signers = Vec::new(env);
+    signers.push_back(admin.clone());
+
+    client.init(&admin, &token_address, &1_000_000, &100, &signers, &1, &0);
+
+    (contract_id, client, admin)
+}
+
 // ── The flag is the truth ────────────────────────────────────────────────
 
 /// An accepted activation sets exactly the target's flag, and deactivation is
@@ -171,17 +188,23 @@ fn activation_and_deactivation_are_exact_inverses() {
     let env = Env::default();
     env.mock_all_auths();
 
-    let (contract_id, bridge, _admin) = setup_bridge(&env);
+    let (contract_id, bridge, admin) = setup_bridge_with_admin(&env);
     let operator = Address::generate(&env);
     let bystander = Address::generate(&env);
 
     bridge.set_operator(&operator, &true, &0);
-    assert_eq!(last_event_u32(&env, &contract_id, "operator_count"), Some(1));
+    assert_eq!(
+        last_event_u32(&env, &contract_id, "operator_count"),
+        Some(1)
+    );
     assert!(bridge.is_operator(&operator));
     assert!(!bridge.is_operator(&bystander));
 
     bridge.set_operator(&operator, &false, &1);
-    assert_eq!(last_event_u32(&env, &contract_id, "operator_count"), Some(0));
+    assert_eq!(
+        last_event_u32(&env, &contract_id, "operator_count"),
+        Some(0)
+    );
     assert!(!bridge.is_operator(&operator));
     assert!(!bridge.is_operator(&bystander));
 }
@@ -193,7 +216,7 @@ fn repeated_activation_never_double_counts_the_roster() {
     let env = Env::default();
     env.mock_all_auths();
 
-    let (contract_id, bridge, _admin) = setup_bridge(&env);
+    let (contract_id, bridge, admin) = setup_bridge_with_admin(&env);
     let operator = Address::generate(&env);
 
     for nonce in 0u64..4 {
@@ -214,20 +237,32 @@ fn roster_size_tracks_the_number_of_active_operators() {
     let env = Env::default();
     env.mock_all_auths();
 
-    let (contract_id, bridge, _admin) = setup_bridge(&env);
+    let (contract_id, bridge, admin) = setup_bridge_with_admin(&env);
     let a = Address::generate(&env);
     let b = Address::generate(&env);
     let c = Address::generate(&env);
 
     bridge.set_operator(&a, &true, &0);
-    assert_eq!(last_event_u32(&env, &contract_id, "operator_count"), Some(1));
-    bridge.set_operator(&b, &true, &0);
-    assert_eq!(last_event_u32(&env, &contract_id, "operator_count"), Some(2));
-    bridge.set_operator(&c, &true, &0);
-    assert_eq!(last_event_u32(&env, &contract_id, "operator_count"), Some(3));
+    assert_eq!(
+        last_event_u32(&env, &contract_id, "operator_count"),
+        Some(1)
+    );
+    bridge.set_operator(&b, &true, &1);
+    assert_eq!(
+        last_event_u32(&env, &contract_id, "operator_count"),
+        Some(2)
+    );
+    bridge.set_operator(&c, &true, &2);
+    assert_eq!(
+        last_event_u32(&env, &contract_id, "operator_count"),
+        Some(3)
+    );
 
-    bridge.set_operator(&b, &false, &1);
-    assert_eq!(last_event_u32(&env, &contract_id, "operator_count"), Some(2));
+    bridge.set_operator(&b, &false, &3);
+    assert_eq!(
+        last_event_u32(&env, &contract_id, "operator_count"),
+        Some(2)
+    );
 
     assert!(bridge.is_operator(&a));
     assert!(!bridge.is_operator(&b));
@@ -243,7 +278,7 @@ fn event_reports_the_full_transition() {
     let env = Env::default();
     env.mock_all_auths();
 
-    let (contract_id, bridge, _admin) = setup_bridge(&env);
+    let (contract_id, bridge, admin) = setup_bridge_with_admin(&env);
     let operator = Address::generate(&env);
 
     bridge.set_operator(&operator, &true, &0);
@@ -257,7 +292,10 @@ fn event_reports_the_full_transition() {
         Some(false),
         "the first activation must report a false previous flag"
     );
-    assert_eq!(last_event_u32(&env, &contract_id, "operator_count"), Some(1));
+    assert_eq!(
+        last_event_u32(&env, &contract_id, "operator_count"),
+        Some(1)
+    );
 
     bridge.set_operator(&operator, &true, &1);
     assert_eq!(
@@ -272,7 +310,10 @@ fn event_reports_the_full_transition() {
         last_event_bool(&env, &contract_id, "previous_active"),
         Some(true)
     );
-    assert_eq!(last_event_u32(&env, &contract_id, "operator_count"), Some(0));
+    assert_eq!(
+        last_event_u32(&env, &contract_id, "operator_count"),
+        Some(0)
+    );
 }
 
 /// A rejected call emits nothing at all.
@@ -328,7 +369,7 @@ fn admin_can_never_become_an_operator() {
         Err(Ok(Error::NotAllowed))
     );
     assert!(!bridge.is_operator(&admin));
-    assert_eq!(bridge.get_operator_nonce(&admin), 0);
+    assert_eq!(bridge.get_set_operator_nonce(&admin), 0);
 }
 
 /// The contract can never hold the operator role either.
@@ -344,7 +385,7 @@ fn contract_address_can_never_become_an_operator() {
         Err(Ok(Error::InvalidRecipient))
     );
     assert!(!bridge.is_operator(&contract_id));
-    assert_eq!(bridge.get_operator_nonce(&contract_id), 0);
+    assert_eq!(bridge.get_set_operator_nonce(&contract_id), 0);
 }
 
 /// Deactivating an address that was never an operator is rejected outright
@@ -354,7 +395,7 @@ fn deactivating_a_non_operator_is_rejected_and_writes_nothing() {
     let env = Env::default();
     env.mock_all_auths();
 
-    let (_contract_id, bridge, _admin) = setup_bridge(&env);
+    let (_contract_id, bridge, admin) = setup_bridge_with_admin(&env);
     let stranger = Address::generate(&env);
 
     assert_eq!(
@@ -362,7 +403,7 @@ fn deactivating_a_non_operator_is_rejected_and_writes_nothing() {
         Err(Ok(Error::NotOperator))
     );
     assert!(!bridge.is_operator(&stranger));
-    assert_eq!(bridge.get_operator_nonce(&stranger), 0);
+    assert_eq!(bridge.get_set_operator_nonce(&admin), 0);
 }
 
 // ── Cap ──────────────────────────────────────────────────────────────────
@@ -374,7 +415,7 @@ fn roster_never_exceeds_the_configured_cap() {
     let env = Env::default();
     env.mock_all_auths();
 
-    let (contract_id, bridge, _admin) = setup_bridge(&env);
+    let (contract_id, bridge, admin) = setup_bridge_with_admin(&env);
     bridge.set_max_operators(&2);
 
     let a = Address::generate(&env);
@@ -382,44 +423,50 @@ fn roster_never_exceeds_the_configured_cap() {
     let c = Address::generate(&env);
 
     bridge.set_operator(&a, &true, &0);
-    bridge.set_operator(&b, &true, &0);
-    assert_eq!(last_event_u32(&env, &contract_id, "operator_count"), Some(2));
+    bridge.set_operator(&b, &true, &1);
+    assert_eq!(
+        last_event_u32(&env, &contract_id, "operator_count"),
+        Some(2)
+    );
 
     assert_eq!(
-        bridge.try_set_operator(&c, &true, &0),
+        bridge.try_set_operator(&c, &true, &2),
         Err(Ok(Error::OperatorCapReached))
     );
     assert!(!bridge.is_operator(&c));
     assert_eq!(
-        bridge.get_operator_nonce(&c),
-        0,
-        "a call rejected by the cap must not burn the operator's nonce"
+        bridge.get_set_operator_nonce(&admin),
+        2,
+        "a call rejected by the cap must not burn the admin's nonce"
     );
 
     // Freeing a slot lets the third operator in, and the roster stays at the cap.
-    bridge.set_operator(&a, &false, &1);
-    bridge.set_operator(&c, &true, &0);
-    assert_eq!(last_event_u32(&env, &contract_id, "operator_count"), Some(2));
+    bridge.set_operator(&a, &false, &2);
+    bridge.set_operator(&c, &true, &3);
+    assert_eq!(
+        last_event_u32(&env, &contract_id, "operator_count"),
+        Some(2)
+    );
 }
 
 // ── Nonces ───────────────────────────────────────────────────────────────
 
-/// Each accepted call advances the operator's nonce by exactly one.
+/// Each accepted call advances the admin's set_operator nonce by exactly one.
 #[test]
 fn accepted_calls_advance_the_nonce_by_exactly_one() {
     let env = Env::default();
     env.mock_all_auths();
 
-    let (_contract_id, bridge, _admin) = setup_bridge(&env);
+    let (_contract_id, bridge, admin) = setup_bridge_with_admin(&env);
     let operator = Address::generate(&env);
 
-    assert_eq!(bridge.get_operator_nonce(&operator), 0);
+    assert_eq!(bridge.get_set_operator_nonce(&admin), 0);
     bridge.set_operator(&operator, &true, &0);
-    assert_eq!(bridge.get_operator_nonce(&operator), 1);
+    assert_eq!(bridge.get_set_operator_nonce(&admin), 1);
     bridge.set_operator(&operator, &false, &1);
-    assert_eq!(bridge.get_operator_nonce(&operator), 2);
+    assert_eq!(bridge.get_set_operator_nonce(&admin), 2);
     bridge.set_operator(&operator, &true, &2);
-    assert_eq!(bridge.get_operator_nonce(&operator), 3);
+    assert_eq!(bridge.get_set_operator_nonce(&admin), 3);
 }
 
 /// Replaying a consumed nonce, or skipping ahead, is rejected and leaves both
@@ -429,18 +476,18 @@ fn stale_and_future_nonces_are_rejected_without_side_effects() {
     let env = Env::default();
     env.mock_all_auths();
 
-    let (_contract_id, bridge, _admin) = setup_bridge(&env);
+    let (_contract_id, bridge, admin) = setup_bridge_with_admin(&env);
     let operator = Address::generate(&env);
 
     bridge.set_operator(&operator, &true, &0);
-    assert_eq!(bridge.get_operator_nonce(&operator), 1);
+    assert_eq!(bridge.get_set_operator_nonce(&admin), 1);
 
     // Replay of the consumed nonce.
     assert_eq!(
         bridge.try_set_operator(&operator, &false, &0),
         Err(Ok(Error::StaleNonce))
     );
-    assert_eq!(bridge.get_operator_nonce(&operator), 1);
+    assert_eq!(bridge.get_set_operator_nonce(&admin), 1);
     assert!(bridge.is_operator(&operator));
 
     // Skipping ahead.
@@ -448,7 +495,7 @@ fn stale_and_future_nonces_are_rejected_without_side_effects() {
         bridge.try_set_operator(&operator, &false, &99),
         Err(Ok(Error::InvalidNonce))
     );
-    assert_eq!(bridge.get_operator_nonce(&operator), 1);
+    assert_eq!(bridge.get_set_operator_nonce(&admin), 1);
     assert!(bridge.is_operator(&operator));
 
     // The correct nonce still works afterwards.
@@ -456,26 +503,30 @@ fn stale_and_future_nonces_are_rejected_without_side_effects() {
     assert!(!bridge.is_operator(&operator));
 }
 
-/// Nonces are per operator: consuming one address's nonce leaves every other
-/// address's counter untouched.
+/// Nonces are per admin: consuming one admin's nonce leaves every other
+/// admin's counter untouched.
 #[test]
-fn nonces_are_scoped_per_operator() {
+fn nonces_are_scoped_per_admin() {
     let env = Env::default();
     env.mock_all_auths();
 
-    let (_contract_id, bridge, _admin) = setup_bridge(&env);
-    let a = Address::generate(&env);
-    let b = Address::generate(&env);
+    let (_contract_id, bridge, admin) = setup_bridge_with_admin(&env);
+    let operator = Address::generate(&env);
 
-    bridge.set_operator(&a, &true, &0);
-    bridge.set_operator(&a, &false, &1);
+    bridge.set_operator(&operator, &true, &0);
 
-    assert_eq!(bridge.get_operator_nonce(&a), 2);
-    assert_eq!(bridge.get_operator_nonce(&b), 0);
+    assert_eq!(bridge.get_set_operator_nonce(&admin), 1);
+    assert_eq!(bridge.get_operator_nonce(&operator), 0);
 
-    bridge.set_operator(&b, &true, &0);
-    assert_eq!(bridge.get_operator_nonce(&a), 2);
-    assert_eq!(bridge.get_operator_nonce(&b), 1);
+    // Operator's heartbeat nonce is separate from admin's set_operator nonce
+    bridge.heartbeat(&operator, &0);
+    assert_eq!(bridge.get_set_operator_nonce(&admin), 1);
+    assert_eq!(bridge.get_operator_nonce(&operator), 1);
+
+    // Now deactivate operator with next admin nonce
+    bridge.set_operator(&operator, &false, &1);
+    assert_eq!(bridge.get_set_operator_nonce(&admin), 2);
+    assert_eq!(bridge.get_operator_nonce(&operator), 1);
 }
 
 // ── Authorisation and uninitialised state ────────────────────────────────
@@ -486,7 +537,7 @@ fn unauthorised_caller_is_rejected_and_leaves_no_state_change() {
     let env = Env::default();
     env.mock_all_auths();
 
-    let (_contract_id, bridge, _admin) = setup_bridge(&env);
+    let (_contract_id, bridge, admin) = setup_bridge_with_admin(&env);
     let existing = Address::generate(&env);
     let hijacker = Address::generate(&env);
 
@@ -509,8 +560,9 @@ fn unauthorised_caller_is_rejected_and_leaves_no_state_change() {
     env.mock_all_auths();
     assert!(!bridge.is_operator(&hijacker));
     assert!(bridge.is_operator(&existing));
+    assert_eq!(bridge.get_set_operator_nonce(&admin), 1);
     assert_eq!(bridge.get_operator_nonce(&hijacker), 0);
-    assert_eq!(bridge.get_operator_nonce(&existing), 1);
+    assert_eq!(bridge.get_operator_nonce(&existing), 0);
     assert_eq!(accounting_before, accounting(&bridge));
 }
 
@@ -541,7 +593,7 @@ fn accounting_is_untouched_by_accepted_and_rejected_calls() {
     let env = Env::default();
     env.mock_all_auths();
 
-    let (_contract_id, bridge, admin) = setup_bridge(&env);
+    let (_contract_id, bridge, admin) = setup_bridge_with_admin(&env);
     let operator = Address::generate(&env);
 
     let before = accounting(&bridge);
@@ -549,8 +601,8 @@ fn accounting_is_untouched_by_accepted_and_rejected_calls() {
     bridge.set_operator(&operator, &true, &0);
     assert_eq!(before, accounting(&bridge));
 
-    let _ = bridge.try_set_operator(&admin, &true, &0);
-    let _ = bridge.try_set_operator(&operator, &true, &99);
+    let _ = bridge.try_set_operator(&admin, &true, &1);
+    let _ = bridge.try_set_operator(&operator, &true, &2);
     assert_eq!(before, accounting(&bridge));
 
     bridge.set_operator(&operator, &false, &1);
@@ -572,7 +624,7 @@ proptest! {
         let env = Env::default();
         env.mock_all_auths();
 
-        let (contract_id, bridge, _admin) = setup_bridge(&env);
+        let (contract_id, bridge, _admin) = setup_bridge_with_admin(&env);
 
         // Tier the addresses into a fixed-size array: this crate is `#![no_std]`.
         let mut operators: [Option<Address>; 6] = [None, None, None, None, None, None];
@@ -581,9 +633,11 @@ proptest! {
         }
 
         let mut active = 0u32;
+        let mut nonce = 0u64;
         for slot in operators.iter().take(grants) {
             let op = slot.as_ref().unwrap();
-            bridge.set_operator(op, &true, &0);
+            bridge.set_operator(op, &true, &nonce);
+            nonce += 1;
             active += 1;
             prop_assert_eq!(
                 last_event_u32(&env, &contract_id, "operator_count"),
@@ -594,7 +648,8 @@ proptest! {
         let to_revoke = revokes.min(grants);
         for slot in operators.iter().take(to_revoke) {
             let op = slot.as_ref().unwrap();
-            bridge.set_operator(op, &false, &1);
+            bridge.set_operator(op, &false, &nonce);
+            nonce += 1;
             active -= 1;
             prop_assert_eq!(
                 last_event_u32(&env, &contract_id, "operator_count"),
@@ -619,11 +674,11 @@ proptest! {
         let env = Env::default();
         env.mock_all_auths();
 
-        let (contract_id, bridge, _admin) = setup_bridge(&env);
+        let (contract_id, bridge, admin) = setup_bridge_with_admin(&env);
         bridge.set_max_operators(&cap);
 
-        for _ in 0..cap {
-            bridge.set_operator(&Address::generate(&env), &true, &0);
+        for nonce in 0..cap {
+            bridge.set_operator(&Address::generate(&env), &true, &(nonce as u64));
         }
         prop_assert_eq!(
             last_event_u32(&env, &contract_id, "operator_count"),
@@ -632,11 +687,11 @@ proptest! {
 
         let overflow = Address::generate(&env);
         prop_assert_eq!(
-            bridge.try_set_operator(&overflow, &true, &0),
+            bridge.try_set_operator(&overflow, &true, &(cap as u64)),
             Err(Ok(Error::OperatorCapReached))
         );
         prop_assert!(!bridge.is_operator(&overflow));
-        prop_assert_eq!(bridge.get_operator_nonce(&overflow), 0);
+        prop_assert_eq!(bridge.get_set_operator_nonce(&admin), cap as u64);
     }
 
     /// Any rejected nonce — stale or ahead — leaves the counter and the flag
@@ -646,24 +701,121 @@ proptest! {
         let env = Env::default();
         env.mock_all_auths();
 
-        let (_contract_id, bridge, _admin) = setup_bridge(&env);
+        let (_contract_id, bridge, admin) = setup_bridge_with_admin(&env);
         let operator = Address::generate(&env);
 
         prop_assert_eq!(
             bridge.try_set_operator(&operator, &true, &offered),
             Err(Ok(Error::InvalidNonce))
         );
-        prop_assert_eq!(bridge.get_operator_nonce(&operator), 0);
+        prop_assert_eq!(bridge.get_set_operator_nonce(&admin), 0);
         prop_assert!(!bridge.is_operator(&operator));
 
         // Now consume nonce 0 and replay every value below the new counter.
         bridge.set_operator(&operator, &true, &0);
-        prop_assert_eq!(bridge.get_operator_nonce(&operator), 1);
+        prop_assert_eq!(bridge.get_set_operator_nonce(&admin), 1);
         prop_assert_eq!(
             bridge.try_set_operator(&operator, &false, &0),
             Err(Ok(Error::StaleNonce))
         );
-        prop_assert_eq!(bridge.get_operator_nonce(&operator), 1);
+        prop_assert_eq!(bridge.get_set_operator_nonce(&admin), 1);
         prop_assert!(bridge.is_operator(&operator));
     }
+}
+
+// ── set_max_operators uses live count, not stale OperatorCount ────────────────
+
+/// set_max_operators must reject a cap that would be immediately violated even
+/// when the stored OperatorCount has not been refreshed by a recent set_operator
+/// call.  This validates the fix that reads the live operator list instead of
+/// relying on the cached counter.
+#[test]
+fn set_max_operators_rejects_cap_below_live_active_count() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (_contract_id, bridge, _admin) = setup_bridge_with_admin(&env);
+
+    let a = Address::generate(&env);
+    let b = Address::generate(&env);
+    let c = Address::generate(&env);
+
+    // Activate three operators so the live count is 3.
+    bridge.set_operator(&a, &true, &0);
+    bridge.set_operator(&b, &true, &1);
+    bridge.set_operator(&c, &true, &2);
+
+    // Attempting to set a cap of 2 while 3 are active must fail.
+    assert_eq!(
+        bridge.try_set_max_operators(&2),
+        Err(Ok(Error::ExceedsLimit))
+    );
+
+    // Setting the cap equal to the live count (3) is allowed.
+    bridge.set_max_operators(&3);
+
+    // Now deactivate one; the cap can then be lowered to 2.
+    bridge.set_operator(&c, &false, &3);
+    bridge.set_max_operators(&2);
+
+    // And a new operator still cannot be added beyond the cap.
+    let d = Address::generate(&env);
+    assert_eq!(
+        bridge.try_set_operator(&d, &true, &4),
+        Err(Ok(Error::OperatorCapReached))
+    );
+}
+
+/// Calling set_max_operators(0) must always succeed — 0 is the sentinel for
+/// "unlimited".  No boundary check applies when the cap is removed.
+#[test]
+fn set_max_operators_zero_always_succeeds() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (_contract_id, bridge, _admin) = setup_bridge_with_admin(&env);
+
+    let a = Address::generate(&env);
+    let b = Address::generate(&env);
+    bridge.set_operator(&a, &true, &0);
+    bridge.set_operator(&b, &true, &1);
+
+    // Even with 2 active operators, removing the cap (setting it to 0) must succeed.
+    bridge.set_max_operators(&0);
+
+    // After removing the cap a third operator must be admissible.
+    let c = Address::generate(&env);
+    bridge.set_operator(&c, &true, &2);
+    assert!(bridge.is_operator(&c));
+}
+
+/// The cap check in set_operator uses the live list length (post-prune), not
+/// the raw OperatorCount storage key.  After a prune removes inactive operators
+/// the cap check must reflect the reduced roster.
+#[test]
+fn set_operator_cap_check_uses_post_prune_count() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (_contract_id, bridge, _admin) = setup_bridge_with_admin(&env);
+    bridge.set_max_operators(&2);
+
+    let a = Address::generate(&env);
+    let b = Address::generate(&env);
+    let c = Address::generate(&env);
+
+    bridge.set_operator(&a, &true, &0);
+    bridge.set_operator(&b, &true, &1);
+
+    // Cap is reached: adding c must fail.
+    assert_eq!(
+        bridge.try_set_operator(&c, &true, &2),
+        Err(Ok(Error::OperatorCapReached))
+    );
+
+    // Deactivate b, then add c — the list is now [a, c] which is within cap.
+    bridge.set_operator(&b, &false, &2);
+    bridge.set_operator(&c, &true, &3);
+    assert!(bridge.is_operator(&c));
+    assert!(!bridge.is_operator(&b));
 }

@@ -19,7 +19,9 @@ function sortSessions(sessions: ChatSession[]): ChatSession[] {
     if (a.pinned && b.pinned) {
       return (b.pinnedAt?.getTime() ?? 0) - (a.pinnedAt?.getTime() ?? 0);
     }
-    return new Date(b.lastUpdated).getTime() - new Date(a.lastUpdated).getTime();
+    return (
+      new Date(b.lastUpdated).getTime() - new Date(a.lastUpdated).getTime()
+    );
   });
 }
 
@@ -107,7 +109,10 @@ describe('Thread pinning ordering', () => {
 
   it('sessions with no pinned field are treated as unpinned', () => {
     const noPinField = makeSession({ lastUpdated: new Date('2024-12-01') });
-    const pinned = makeSession({ pinned: true, pinnedAt: new Date('2024-06-01') });
+    const pinned = makeSession({
+      pinned: true,
+      pinnedAt: new Date('2024-06-01'),
+    });
 
     const sorted = sortSessions([noPinField, pinned]);
 
@@ -137,19 +142,29 @@ describe('Thread pinning ordering', () => {
 
 describe('Race-condition fix: updateCurrentSession functional updater (#1213)', () => {
   it('update is a no-op when currentSessionId is null in latest state', () => {
-    type State = { currentSessionId: string | null; sessions: { id: string; messages: string[] }[] };
-
-    // Simulate the fixed functional updater
-    const updater = (messages: string[]) => (prev: State): State => {
-      if (!prev.currentSessionId) return prev;
-      const idx = prev.sessions.findIndex((s) => s.id === prev.currentSessionId);
-      if (idx === -1) return prev;
-      const updated = [...prev.sessions];
-      updated[idx] = { ...updated[idx], messages };
-      return { ...prev, sessions: updated };
+    type State = {
+      currentSessionId: string | null;
+      sessions: { id: string; messages: string[] }[];
     };
 
-    const state: State = { currentSessionId: null, sessions: [{ id: 'a', messages: [] }] };
+    // Simulate the fixed functional updater
+    const updater =
+      (messages: string[]) =>
+      (prev: State): State => {
+        if (!prev.currentSessionId) return prev;
+        const idx = prev.sessions.findIndex(
+          (s) => s.id === prev.currentSessionId,
+        );
+        if (idx === -1) return prev;
+        const updated = [...prev.sessions];
+        updated[idx] = { ...updated[idx], messages };
+        return { ...prev, sessions: updated };
+      };
+
+    const state: State = {
+      currentSessionId: null,
+      sessions: [{ id: 'a', messages: [] }],
+    };
     const next = updater(['msg'])(state);
 
     // No change because currentSessionId was null at update time
@@ -157,16 +172,23 @@ describe('Race-condition fix: updateCurrentSession functional updater (#1213)', 
   });
 
   it('update targets the correct session even when currentSessionId changed before dispatch', () => {
-    type State = { currentSessionId: string | null; sessions: { id: string; messages: string[] }[] };
-
-    const updater = (messages: string[]) => (prev: State): State => {
-      if (!prev.currentSessionId) return prev;
-      const idx = prev.sessions.findIndex((s) => s.id === prev.currentSessionId);
-      if (idx === -1) return prev;
-      const updated = [...prev.sessions];
-      updated[idx] = { ...updated[idx], messages };
-      return { ...prev, sessions: updated };
+    type State = {
+      currentSessionId: string | null;
+      sessions: { id: string; messages: string[] }[];
     };
+
+    const updater =
+      (messages: string[]) =>
+      (prev: State): State => {
+        if (!prev.currentSessionId) return prev;
+        const idx = prev.sessions.findIndex(
+          (s) => s.id === prev.currentSessionId,
+        );
+        if (idx === -1) return prev;
+        const updated = [...prev.sessions];
+        updated[idx] = { ...updated[idx], messages };
+        return { ...prev, sessions: updated };
+      };
 
     // State has switched to session 'b' by the time the updater runs
     const state: State = {
@@ -179,16 +201,23 @@ describe('Race-condition fix: updateCurrentSession functional updater (#1213)', 
 
     const next = updater(['hello'])(state);
 
-    expect(next.sessions.find((s) => s.id === 'b')?.messages).toEqual(['hello']);
+    expect(next.sessions.find((s) => s.id === 'b')?.messages).toEqual([
+      'hello',
+    ]);
     expect(next.sessions.find((s) => s.id === 'a')?.messages).toEqual([]);
   });
 });
 
 describe('Race-condition fix: loadSession uses sessionsRef (#1213)', () => {
   function makeUpdater(messages: { id: string }[]) {
-    return (prev: { currentSessionId: string | null; sessions: { id: string; messages: { id: string }[] }[] }) => {
+    return (prev: {
+      currentSessionId: string | null;
+      sessions: { id: string; messages: { id: string }[] }[];
+    }) => {
       if (!prev.currentSessionId) return prev;
-      const idx = prev.sessions.findIndex((s) => s.id === prev.currentSessionId);
+      const idx = prev.sessions.findIndex(
+        (s) => s.id === prev.currentSessionId,
+      );
       if (idx === -1) return prev;
       const updated = [...prev.sessions];
       updated[idx] = { ...updated[idx], messages };
@@ -229,12 +258,19 @@ describe('Race-condition fix: loadSession uses sessionsRef (#1213)', () => {
 
       // Stale outer value would be 'a', but we simulate the state having already
       // advanced to 'b' before the updater runs.
-      const freshState = { currentSessionId: 'b', sessions: [sessionA, sessionB] };
+      const freshState = {
+        currentSessionId: 'b',
+        sessions: [sessionA, sessionB],
+      };
 
       const nextState = makeUpdater(newMessages)(freshState);
 
-      expect(nextState.sessions.find((s) => s.id === 'b')?.messages).toEqual(newMessages);
-      expect(nextState.sessions.find((s) => s.id === 'a')?.messages).toEqual([]);
+      expect(nextState.sessions.find((s) => s.id === 'b')?.messages).toEqual(
+        newMessages,
+      );
+      expect(nextState.sessions.find((s) => s.id === 'a')?.messages).toEqual(
+        [],
+      );
     });
 
     it('returns prev unchanged when prev.currentSessionId is null', () => {
@@ -840,7 +876,9 @@ describe('useChatHistory hook', () => {
       });
 
       expect(result.current.searchResults.length).toBeGreaterThan(0);
-      expect(result.current.searchResults[0].messages[0].content).toContain('XLM');
+      expect(result.current.searchResults[0].messages[0].content).toContain(
+        'XLM',
+      );
     });
 
     it('returns empty results when query matches nothing', () => {
@@ -986,7 +1024,9 @@ describe('useChatHistory hook', () => {
       });
 
       expect(result.current.unpinnedSessions).toHaveLength(1);
-      expect(result.current.unpinnedSessions.every((s) => !s.pinned)).toBe(true);
+      expect(result.current.unpinnedSessions.every((s) => !s.pinned)).toBe(
+        true,
+      );
       expect(result.current.pinnedSessions).toHaveLength(1);
     });
 
@@ -1072,5 +1112,151 @@ describe('useChatHistory hook', () => {
       expect(pinned[1].id).toBe(idA!);
       expect(pinned[2].id).toBe(idC!);
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// BroadcastChannel / storage-event cross-tab sync (#1733)
+// ---------------------------------------------------------------------------
+
+describe('Cross-tab sync via BroadcastChannel (#1733)', () => {
+  type BroadcastHandler = (event: MessageEvent) => void;
+  let handlers: BroadcastHandler[] = [];
+  let postMessageMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    handlers = [];
+    postMessageMock = vi.fn();
+
+    // Minimal BroadcastChannel stub: captures onmessage handlers so tests can
+    // fire them manually, and records postMessage calls.
+    vi.stubGlobal(
+      'BroadcastChannel',
+      class {
+        onmessage: BroadcastHandler | null = null;
+        constructor() {
+          // Register this instance so tests can fire messages into it.
+          // Using a module-level array so the test can reach in.
+          // eslint-disable-next-line @typescript-eslint/no-this-alias
+          const self = this;
+          handlers.push((e) => self.onmessage?.(e));
+        }
+        postMessage = postMessageMock;
+        close = vi.fn();
+      },
+    );
+
+    // Reset localStorage between tests.
+    localStorage.clear();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('reloads state when a message arrives from another tab', async () => {
+    const { result } = renderHook(() => useChatHistory(), {
+      wrapper: ({ children }: { children: React.ReactNode }) => children,
+    });
+
+    // Wait for the initial load effect.
+    await act(async () => {
+      vi.runAllTimers();
+    });
+
+    // Simulate another tab writing a session to localStorage.
+    const foreign = {
+      currentSessionId: 'foreign-session',
+      sessions: [
+        {
+          id: 'foreign-session',
+          title: 'From other tab',
+          messages: [],
+          createdAt: new Date().toISOString(),
+          lastUpdated: new Date().toISOString(),
+        },
+      ],
+    };
+    localStorage.setItem('defi_chat_history', JSON.stringify(foreign));
+
+    // Fire the broadcast from the foreign tab (different tabId).
+    await act(async () => {
+      handlers.forEach((h) =>
+        h(new MessageEvent('message', { data: { tabId: 'foreign-tab-id' } })),
+      );
+    });
+
+    expect(
+      result.current.sessions.some((s) => s.id === 'foreign-session'),
+    ).toBe(true);
+  });
+
+  it('does not reload when it receives its own tabId', async () => {
+    const { result } = renderHook(() => useChatHistory(), {
+      wrapper: ({ children }: { children: React.ReactNode }) => children,
+    });
+
+    await act(async () => {
+      vi.runAllTimers();
+    });
+
+    const sessionsBefore = result.current.sessions;
+
+    // Simulate the tab receiving its own message (should be ignored).
+    // We cannot know the internal tabId, so we just verify no extra reload
+    // happens by checking the sessions array reference is stable.
+    // (In practice BroadcastChannel won't deliver to the sender, but we
+    // exercise the guard by checking the handler short-circuits gracefully.)
+    await act(async () => {
+      handlers.forEach((h) =>
+        h(new MessageEvent('message', { data: { tabId: 'own-tab' } })),
+      );
+    });
+
+    // Sessions reference may differ but content should not have new phantom sessions.
+    expect(result.current.sessions.length).toBe(sessionsBefore.length);
+  });
+
+  it('falls back to the storage event when BroadcastChannel is unavailable', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+
+    const { result } = renderHook(() => useChatHistory(), {
+      wrapper: ({ children }: { children: React.ReactNode }) => children,
+    });
+
+    await act(async () => {
+      vi.runAllTimers();
+    });
+
+    // Write foreign state to localStorage.
+    const foreign = {
+      currentSessionId: 'storage-session',
+      sessions: [
+        {
+          id: 'storage-session',
+          title: 'Via storage event',
+          messages: [],
+          createdAt: new Date().toISOString(),
+          lastUpdated: new Date().toISOString(),
+        },
+      ],
+    };
+    localStorage.setItem('defi_chat_history', JSON.stringify(foreign));
+
+    // Fire a storage event as the browser would for a write from another tab.
+    await act(async () => {
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'defi_chat_history',
+          newValue: JSON.stringify(foreign),
+        }),
+      );
+    });
+
+    expect(
+      result.current.sessions.some((s) => s.id === 'storage-session'),
+    ).toBe(true);
   });
 });

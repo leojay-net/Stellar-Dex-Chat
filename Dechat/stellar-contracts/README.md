@@ -12,10 +12,23 @@ This directory contains the Soroban smart contracts for the Stellar DEX Chat app
 
 | Guide | Description |
 |-------|-------------|
+| [docs/REFERENCE.md](./docs/REFERENCE.md) | Comprehensive function-by-function reference for all 142 FiatBridge contract functions |
 | [FIAT_BRIDGE_README.md](./FIAT_BRIDGE_README.md) | Full API reference and error code documentation |
 | [docs/VERSION_MIGRATION.md](./docs/VERSION_MIGRATION.md) | Event versioning, upgrade mechanism, and migration guides |
 | [docs/OVERFLOW_PREVENTION.md](./docs/OVERFLOW_PREVENTION.md) | Overflow-prevention strategies and contributor checklist |
 | [docs/INVARIANT_TESTING.md](./docs/INVARIANT_TESTING.md) | Invariant-testing architecture and contributor checklist |
+
+---
+
+## Event schema
+
+`get_event_version()` returns **2**. Since v2 (Issue #1682) every admin setter event carries `old` and `new` values so auditors can see what changed. Setters without a dedicated event emit `SettingUpdatedEvent { setting, scope, old, new }`, and `set_oracle` emits `OracleSetEvent`. v2 replaces the single value field of `SetMinDepositEvent`, `SetLimitEvent`, `QuotaSetEvent`, `SlippageThresholdSetEvent`, `LimitMaxCapSetEvent`, `OperatorDailyLimitSetEvent` and `SetWithdrawOperatorEvent` with `old` / `new`. The full table and migration notes are in [docs/EVENTS.md](./docs/EVENTS.md).
+
+## Token registry, granular pause and withdrawal cap
+
+- `get_registered_tokens(start, limit)` / `get_registered_tokens_count()` enumerate tokens added with `register_token` (up to 50, in registration order; the primary token from `init` is not included).
+- `pause_deposits` / `pause_withdrawals` (and their `unpause_*` counterparts) stop one direction while the other keeps working; `pause` still stops both. See [docs/EVENTS.md](./docs/EVENTS.md#granular-pause-issue-1681) for the precedence rules.
+- `set_max_pending_withdrawals(max)` caps queued withdrawal requests per recipient (default 20, `0` disables). Requests over the cap fail with `TooManyPendingWithdrawals` (504); execute, cancel and reclaim free a slot.
 
 ---
 
@@ -64,14 +77,14 @@ flowchart TD
 
 ```bash
 # Build
-cargo build --target wasm32-unknown-unknown --release
+stellar contract build
 
 # Test
 cargo test
 
 # Deploy (Testnet)
 stellar contract deploy \
-  --wasm target/wasm32-unknown-unknown/release/stellar_contracts.wasm \
+    --wasm target/wasm32v1-none/release/stellar_contracts.wasm \
   --network testnet
 ```
 

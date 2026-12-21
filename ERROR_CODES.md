@@ -35,16 +35,12 @@ This document defines the stable error codes emitted by the Fiat Bridge contract
 | **601-699** | **Governance & Timelock**       |                                                                       |
 | 601         | `ActionNotQueued`               | The specified admin action ID does not exist.                         |
 | 602         | `ActionNotReady`                | The admin action is still within its timelock period, or `queue_admin_action` was called with `delay < MIN_TIMELOCK_DELAY` (34,560 ledgers ≈ 48 h). |
-| 603         | `InactivityThresholdNotReached` | The inactivity period required for emergency recovery has not passed. |
-| 604         | `NoEmergencyRecoveryAddress`    | No emergency recovery address has been configured.                    |
 | **701-799** | **External Services**           |                                                                       |
 | 701         | `OracleNotSet`                  | No price oracle has been configured.                                  |
 | 702         | `OraclePriceInvalid`            | The oracle returned an invalid or zero price.                         |
-| 703         | `SlippageExceeded`              | The price slippage exceeds the maximum allowed threshold.             |
 | **801-899** | **Quota & Migration**           |                                                                       |
 | 801         | `WithdrawalQuotaExceeded`       | The user's daily withdrawal quota has been exceeded.                  |
 | 802         | `MigrationAlreadyComplete`      | The escrow migration has already been completed.                      |
-| 803         | `BatchOperationFailed`          | One or more operations in the batch failed.                           |
 | **901-999** | **Replay Protection**           |                                                                       |
 | 901         | `InvalidNonce`                  | The provided nonce is invalid (too high/future nonce).                |
 | 902         | `StaleNonce`                    | The provided nonce has already been used (replay attempt).            |
@@ -136,3 +132,29 @@ modifying any storage.
 
 No storage layout change ships with this event: it reads only the existing
 `DataKey::FeeVault(token)` key and writes nothing, so no migration is required.
+
+## Limit management (`set_limit`)
+
+`set_limit` now requires a nonce parameter for replay protection, following
+the same pattern as `heartbeat` and `set_operator`. It reuses existing error codes:
+
+| Code | Name             | Raised when                                                                 |
+| ---- | ---------------- | --------------------------------------------------------------------------- |
+| 901  | `InvalidNonce`   | The provided nonce is greater than the current expected nonce (future nonce). |
+| 902  | `StaleNonce`     | The provided nonce is less than the current expected nonce (replay attempt). |
+
+Every accepted call emits `SetLimitEvent { version, token, limit }`, where
+`version` is `EVENT_VERSION`, `token` is the token address, and `limit` is the
+new limit value. Rejected calls emit nothing and leave storage untouched.
+
+The nonce validation uses the new `DataKey::SetLimitNonce(Address)` storage key
+and the new `validate_and_increment_set_limit_nonce` helper function. The nonce
+is validated before any state changes occur, ensuring that failed nonce validations
+do not modify the token limit.
+
+A new public function `get_set_limit_nonce(env, admin)` is provided to query the
+current nonce for an admin, following the same pattern as `get_init_nonce`.
+
+No storage layout migration is required for this change: the new `SetLimitNonce`
+key is added to the existing `DataKey` enum and defaults to 0 when not present,
+so existing deployments will automatically start from nonce 0.

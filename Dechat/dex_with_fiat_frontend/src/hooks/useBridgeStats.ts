@@ -77,9 +77,12 @@ export type BridgeStats = {
   limit: bigint | null;
   totalDeposited: bigint | null;
   loading: boolean;
+  skeleton: boolean;
   error: string | null;
   fetchCount: number;
   lastFetchedAt: Date | null;
+  /** True when the OS/browser prefers a dark colour scheme. SSR-safe: returns false until hydration. */
+  prefersDark: boolean;
   refetchStats: () => Promise<void>;
   refresh: () => Promise<void>;
 };
@@ -112,12 +115,25 @@ function dispatchTelemetry(
       ...detail,
     };
     window.dispatchEvent(
-      new CustomEvent<BridgeStatsTelemetryDetail>(BRIDGE_STATS_TELEMETRY_EVENT, {
-        detail: payload,
-      }),
+      new CustomEvent<BridgeStatsTelemetryDetail>(
+        BRIDGE_STATS_TELEMETRY_EVENT,
+        {
+          detail: payload,
+        },
+      ),
     );
   } catch {
     // Swallow: a broken telemetry sink must never break the hook.
+  }
+}
+
+/** SSR-safe helper: reads the current dark-mode preference without throwing. */
+function getSystemPrefersDark(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  } catch {
+    return false;
   }
 }
 
@@ -126,25 +142,37 @@ export default function useBridgeStats(): BridgeStats {
   const [limit, setLimit] = useState<bigint | null>(null);
   const [totalDeposited, setTotalDeposited] = useState<bigint | null>(null);
   const [loading, setLoading] = useState(false);
+  const [skeleton, setSkeleton] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [fetchCount, setFetchCount] = useState(0);
   const [lastFetchedAt, setLastFetchedAt] = useState<Date | null>(null);
-  const isMountedRef = useRef(true);
+  // Initialise to false (SSR-safe); updated to real value after first paint.
+  const [prefersDark, setPrefersDark] = useState(false);
+  // Optimistic UI: Track pending updates for immediate feedback
+  const [pendingBalance] = useState<bigint | null>(null);
+  const [pendingLimit] = useState<bigint | null>(null);
+  const [pendingTotalDeposited] = useState<bigint | null>(null);
+  // A client component may be rendered on the server before it is hydrated.
+  // Keep async updates disabled until React has committed the client instance;
+  // this makes the server snapshot and the first client render deterministic.
+  const isMountedRef = useRef(false);
   const fetchIdRef = useRef(0);
   // Mirrors `fetchCount` so telemetry emitted from callbacks and from the
   // unmount cleanup reads the current value rather than a stale closure.
   const fetchCountRef = useRef(0);
-  const mountedAtRef = useRef(0);
 
   useEffect(() => {
     isMountedRef.current = true;
-    mountedAtRef.current = Date.now();
+    const mountedAt = Date.now();
     dispatchTelemetry('bridge_stats_mounted');
     return () => {
       isMountedRef.current = false;
+      // Invalidate any request which was started by this mounted instance.
+      // This also covers Strict Mode's mount/cleanup/remount cycle.
+      fetchIdRef.current += 1;
       dispatchTelemetry('bridge_stats_unmounted', {
         fetchCount: fetchCountRef.current,
-        lifetimeMs: Date.now() - mountedAtRef.current,
+        lifetimeMs: Date.now() - mountedAt,
       });
     };
   }, []);
@@ -154,6 +182,7 @@ export default function useBridgeStats(): BridgeStats {
     const fetchId = ++fetchIdRef.current;
     const startedAt = Date.now();
     setLoading(true);
+    setSkeleton(false);
     setError(null);
     dispatchTelemetry('bridge_stats_fetch_start', { trigger });
     try {
@@ -202,7 +231,8 @@ export default function useBridgeStats(): BridgeStats {
         error: msg,
       });
     } finally {
-      if (isMountedRef.current && fetchId === fetchIdRef.current) setLoading(false);
+      if (isMountedRef.current && fetchId === fetchIdRef.current)
+        setLoading(false);
     }
   }, []);
 
@@ -225,14 +255,31 @@ export default function useBridgeStats(): BridgeStats {
     return () => clearInterval(interval);
   }, [runFetch]);
 
+  // Dark-mode fallback: sync with OS preference after hydration and track changes.
+  useEffect(() => {
+    setPrefersDark(getSystemPrefersDark());
+    if (typeof window === 'undefined') return;
+    let mql: MediaQueryList | null = null;
+    try {
+      mql = window.matchMedia('(prefers-color-scheme: dark)');
+    } catch {
+      return;
+    }
+    const handler = (e: MediaQueryListEvent) => setPrefersDark(e.matches);
+    mql.addEventListener('change', handler);
+    return () => mql?.removeEventListener('change', handler);
+  }, []);
+
   return {
-    balance,
-    limit,
-    totalDeposited,
+    balance: pendingBalance ?? balance,
+    limit: pendingLimit ?? limit,
+    totalDeposited: pendingTotalDeposited ?? totalDeposited,
     loading,
+    skeleton,
     error,
     fetchCount,
     lastFetchedAt,
+    prefersDark,
     refetchStats,
     refresh,
   };

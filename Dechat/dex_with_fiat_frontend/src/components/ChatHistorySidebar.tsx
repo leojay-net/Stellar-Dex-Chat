@@ -1,10 +1,10 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import jsPDF from 'jspdf';
 import { useChatHistory } from '@/hooks/useChatHistory';
 import { useTxHistory } from '@/hooks/useTxHistory';
 import { useStellarWallet } from '@/contexts/StellarWalletContext';
+import { useTranslation } from '@/contexts/TranslationContext';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import {
   MessageSquare,
@@ -29,7 +29,27 @@ import PriceTicker from '@/components/PriceTicker';
 
 import { ChatSession } from '@/types';
 import { ContractEvent } from '@/types/events';
+import { stroopsToXlmOrNull } from '@/lib/stroops';
 import { useSessionPagination } from '@/hooks/useSessionPagination';
+import {
+  formatDateTime,
+  formatRelativeHistoryDate,
+} from '@/lib/dateFormatters';
+
+/**
+ * Renders a contract-event amount for the activity feed.
+ *
+ * The feed receives raw stroop strings from `/api/events`. Formatting them
+ * through the stroops helper keeps large values exact, and a value that cannot
+ * be parsed degrades to a dash instead of taking the sidebar down.
+ */
+function formatActivityAmount(stroops: string): string {
+  const xlm = stroopsToXlmOrNull(stroops);
+
+  return xlm === null
+    ? '—'
+    : Number(xlm).toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
 
 interface SessionRowProps {
   session: ChatSession;
@@ -59,13 +79,14 @@ function SessionRow({
   return (
     <div
       data-active={isActive ? 'true' : 'false'}
-      className={`group relative p-3 mb-2 rounded-lg cursor-pointer transition-all duration-200 border ${isActive
+      className={`group relative p-3 mb-2 rounded-lg cursor-pointer transition-all duration-200 border ${
+        isActive
           ? 'bg-[var(--color-primary-soft)] border-[var(--color-primary)] shadow-md'
           : 'border-transparent hover:border-[var(--color-border)] hover:bg-[var(--color-surface-muted)]'
-        }`}
+      }`}
       onClick={() => onLoad(session.id)}
     >
-      <div className="flex items-start justify-between">
+      <div className="flex min-w-0 items-start justify-between">
         <div className="flex-1 min-w-0">
           <h3 className="theme-text-primary text-sm font-medium truncate">
             {session.title || 'New Conversation'}
@@ -91,7 +112,7 @@ function SessionRow({
           )}
         </div>
 
-        <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="flex shrink-0 items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -102,17 +123,19 @@ function SessionRow({
           >
             {session.pinned ? (
               <PinOff
-                className={`w-3 h-3${recentlyToggledPinId === session.id
+                className={`w-3 h-3${
+                  recentlyToggledPinId === session.id
                     ? ' animate-bounce-once'
                     : ''
-                  }`}
+                }`}
               />
             ) : (
               <Pin
-                className={`w-3 h-3${recentlyToggledPinId === session.id
+                className={`w-3 h-3${
+                  recentlyToggledPinId === session.id
                     ? ' animate-bounce-once'
                     : ''
-                  }`}
+                }`}
               />
             )}
           </button>
@@ -202,6 +225,7 @@ export default function ChatHistorySidebar({
   } = useChatHistory();
   const { entries, clearEntries, updateEntry } = useTxHistory();
   const { connection } = useStellarWallet();
+  const { locale, t } = useTranslation();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(
@@ -242,8 +266,8 @@ export default function ChatHistorySidebar({
       }
     };
 
-    fetchEvents();
-    const interval = setInterval(fetchEvents, 60000); // Refresh every minute
+    void fetchEvents();
+    const interval = setInterval(() => void fetchEvents(), 60000); // Refresh every minute
     return () => clearInterval(interval);
   }, []);
 
@@ -274,7 +298,9 @@ export default function ChatHistorySidebar({
   const filteredSessionIds = filteredSessions.map((s) => s.id).join(',');
   const historyListRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-  const scrollSnapshotRef = useRef<{ top: number; height: number } | null>(null);
+  const scrollSnapshotRef = useRef<{ top: number; height: number } | null>(
+    null,
+  );
   const draggedIdRef = useRef<string | null>(null);
   const dragOverIdRef = useRef<string | null>(null);
 
@@ -283,7 +309,7 @@ export default function ChatHistorySidebar({
     e.dataTransfer.effectAllowed = 'move';
     try {
       e.dataTransfer.setData('text/plain', id);
-    } catch { }
+    } catch {}
   }, []);
 
   const onDragOver = useCallback((e: React.DragEvent, id: string) => {
@@ -313,17 +339,20 @@ export default function ChatHistorySidebar({
     dragOverIdRef.current = null;
   }, [filteredPinned, reorderPinned]);
 
-  const movePinned = useCallback((id: string, direction: 'up' | 'down') => {
-    const pinnedIds = filteredPinned.map((s) => s.id);
-    const idx = pinnedIds.indexOf(id);
-    if (idx === -1) return;
-    const target = direction === 'up' ? idx - 1 : idx + 1;
-    if (target < 0 || target >= pinnedIds.length) return;
-    const reordered = [...pinnedIds];
-    const [item] = reordered.splice(idx, 1);
-    reordered.splice(target, 0, item);
-    reorderPinned(reordered);
-  }, [filteredPinned, reorderPinned]);
+  const movePinned = useCallback(
+    (id: string, direction: 'up' | 'down') => {
+      const pinnedIds = filteredPinned.map((s) => s.id);
+      const idx = pinnedIds.indexOf(id);
+      if (idx === -1) return;
+      const target = direction === 'up' ? idx - 1 : idx + 1;
+      if (target < 0 || target >= pinnedIds.length) return;
+      const reordered = [...pinnedIds];
+      const [item] = reordered.splice(idx, 1);
+      reordered.splice(target, 0, item);
+      reorderPinned(reordered);
+    },
+    [filteredPinned, reorderPinned],
+  );
 
   // Windowed rendering for unpinned sessions
   const {
@@ -355,7 +384,12 @@ export default function ChatHistorySidebar({
     if (neededVisible > visibleUnpinned.length) {
       setUnpinnedVisibleCount(Math.min(filteredUnpinned.length, neededVisible));
     }
-  }, [currentSessionId, filteredUnpinned, visibleUnpinned.length, setUnpinnedVisibleCount]);
+  }, [
+    currentSessionId,
+    filteredUnpinned,
+    visibleUnpinned.length,
+    setUnpinnedVisibleCount,
+  ]);
 
   const handleScroll = useCallback(() => {
     const el = scrollContainerRef.current;
@@ -363,7 +397,10 @@ export default function ChatHistorySidebar({
 
     if (el.scrollTop < 160 && unpinnedHasMore && !unpinnedIsLoadingMore) {
       // take a snapshot so we can preserve visual position after loading
-      scrollSnapshotRef.current = { top: el.scrollTop, height: el.scrollHeight };
+      scrollSnapshotRef.current = {
+        top: el.scrollTop,
+        height: el.scrollHeight,
+      };
       loadMoreUnpinned();
     }
   }, [unpinnedHasMore, unpinnedIsLoadingMore, loadMoreUnpinned]);
@@ -384,7 +421,9 @@ export default function ChatHistorySidebar({
     if (isCollapsed || isLoading || !searchQuery) return;
 
     const resultLabel =
-      filteredSessions.length === 1 ? '1 conversation found' : `${filteredSessions.length} conversations found`;
+      filteredSessions.length === 1
+        ? '1 conversation found'
+        : `${filteredSessions.length} conversations found`;
     setLiveAnnouncement(resultLabel);
   }, [filteredSessions.length, isCollapsed, isLoading, searchQuery]);
 
@@ -393,7 +432,9 @@ export default function ChatHistorySidebar({
     (sessionId: string) => {
       setShowDeleteConfirm(null);
       setPendingDeleteId(sessionId);
-      setLiveAnnouncement('Conversation deleted. Undo available for 5 seconds.');
+      setLiveAnnouncement(
+        'Conversation deleted. Undo available for 5 seconds.',
+      );
 
       // Clear any previous delete timer
       if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
@@ -419,9 +460,7 @@ export default function ChatHistorySidebar({
       togglePin(sessionId);
       setRecentlyToggledPinId(sessionId);
       setLiveAnnouncement(
-        session?.pinned
-          ? 'Conversation unpinned.'
-          : 'Conversation pinned.',
+        session?.pinned ? 'Conversation unpinned.' : 'Conversation pinned.',
       );
 
       if (pinAnimTimerRef.current) clearTimeout(pinAnimTimerRef.current);
@@ -507,7 +546,26 @@ export default function ChatHistorySidebar({
     }
   };
 
-  const handleExportTransactions = () => {
+  const handleCancelPayout = async (id: string, reference?: string) => {
+    if (!reference) return;
+    try {
+      const res = await fetch(`/api/transfer-status/${reference}`, {
+        method: 'POST',
+      });
+      const json = await res.json();
+      if (json.success) {
+        updateEntry(id, {
+          status: 'cancelled',
+          message: 'Payout cancelled.',
+        });
+      }
+    } catch (err) {
+      console.error('Cancel error:', err);
+    }
+  };
+
+  const handleExportTransactions = async () => {
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF();
     const exportedAt = new Date();
     const walletAddress = connection.address || 'Wallet not connected';
@@ -518,7 +576,7 @@ export default function ChatHistorySidebar({
     doc.text('Stellar Bridge Transaction History', 14, 18);
     doc.setFontSize(10);
     doc.text(
-      `Exported: ${exportedAt.toLocaleString()} | Records: ${exportRows.length}`,
+      `Exported: ${formatDateTime(exportedAt, locale, { dateStyle: 'short', timeStyle: 'short' })} | Records: ${exportRows.length}`,
       14,
       26,
     );
@@ -546,7 +604,7 @@ export default function ChatHistorySidebar({
         }
 
         const row = [
-          entry.createdAt.toLocaleDateString(),
+          formatDateTime(entry.createdAt, locale, { dateStyle: 'short' }),
           entry.kind === 'payout' ? 'Withdrawal' : 'Deposit',
           entry.fiatAmount
             ? `${entry.amount ?? '-'} / ${entry.fiatAmount}`
@@ -567,28 +625,16 @@ export default function ChatHistorySidebar({
 
     doc.setFontSize(9);
     doc.text(`Wallet: ${walletAddress}`, 14, 280);
-    doc.text(`Export timestamp: ${exportedAt.toLocaleString()}`, 14, 286);
+    doc.text(
+      `Export timestamp: ${formatDateTime(exportedAt, locale, { dateStyle: 'short', timeStyle: 'short' })}`,
+      14,
+      286,
+    );
     doc.save(`stellar-bridge-history-${fileDate}.pdf`);
   };
 
-  const formatDate = (date: Date) => {
-    const now = new Date();
-    const diffTime = now.getTime() - date.getTime();
-    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-
-    if (diffDays === 0) {
-      return date.toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } else if (diffDays === 1) {
-      return 'Yesterday';
-    } else if (diffDays < 7) {
-      return `${diffDays} days ago`;
-    } else {
-      return date.toLocaleDateString();
-    }
-  };
+  const formatDate = (date: Date) =>
+    formatRelativeHistoryDate(date, locale, t('history.yesterday'));
 
   return (
     <ErrorBoundary
@@ -597,8 +643,9 @@ export default function ChatHistorySidebar({
       retryLabel="Reload sidebar"
     >
       <div
-        className={`theme-surface theme-border h-full flex flex-col transition-all duration-300 border-r ${isCollapsed ? 'w-20' : 'w-full'
-          } transition-colors duration-300`}
+        className={`theme-surface theme-border h-full min-w-0 overflow-x-hidden flex flex-col transition-all duration-300 border-r ${
+          isCollapsed ? 'w-20' : 'w-full'
+        } transition-colors duration-300`}
       >
         <p
           data-testid="chat-history-live-region"
@@ -610,12 +657,14 @@ export default function ChatHistorySidebar({
           {liveAnnouncement}
         </p>
         <div
-          className={`theme-border border-b transition-colors duration-300 ${isCollapsed ? 'p-4 flex flex-col items-center' : 'p-4'
-            }`}
+          className={`theme-border border-b transition-colors duration-300 ${
+            isCollapsed ? 'p-4 flex flex-col items-center' : 'p-4'
+          }`}
         >
           <div
-            className={`flex items-center justify-between mb-4 w-full ${isCollapsed ? 'flex-col gap-4' : ''
-              }`}
+            className={`flex items-center justify-between mb-4 w-full ${
+              isCollapsed ? 'flex-col gap-4' : ''
+            }`}
           >
             {!isCollapsed && (
               <h2 className="theme-text-primary text-lg font-semibold">
@@ -623,8 +672,9 @@ export default function ChatHistorySidebar({
               </h2>
             )}
             <div
-              className={`flex items-center gap-1 ${isCollapsed ? 'flex-col' : ''
-                }`}
+              className={`flex items-center gap-1 ${
+                isCollapsed ? 'flex-col' : ''
+              }`}
             >
               <button
                 onClick={handleClearAll}
@@ -668,7 +718,11 @@ export default function ChatHistorySidebar({
           )}
         </div>
 
-        <div ref={scrollContainerRef} onScroll={handleScroll} className="flex-1 overflow-y-auto">
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+          className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
+        >
           {isLoading ? (
             <SkeletonSidebar />
           ) : (
@@ -708,12 +762,14 @@ export default function ChatHistorySidebar({
                                 {event.actor.slice(-4)}
                               </span>
                               <span className="text-[10px] text-[var(--color-text-muted)]">
-                                {new Date(
-                                  event.ledgerClosedAt,
-                                ).toLocaleTimeString([], {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
+                                {formatDateTime(
+                                  new Date(event.ledgerClosedAt),
+                                  locale,
+                                  {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  },
+                                )}
                               </span>
                             </div>
                           </div>
@@ -721,11 +777,7 @@ export default function ChatHistorySidebar({
                             className={`font-bold ${event.type === 'deposit' ? 'text-[var(--color-success)]' : 'text-[var(--color-warning)]'}`}
                           >
                             {event.type === 'deposit' ? '+' : '-'}
-                            {(
-                              parseFloat(event.amount) / 10000000
-                            ).toLocaleString(undefined, {
-                              maximumFractionDigits: 2,
-                            })}
+                            {formatActivityAmount(event.amount)}
                           </span>
                         </div>
                       ))}
@@ -906,7 +958,7 @@ export default function ChatHistorySidebar({
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={handleExportTransactions}
+                    onClick={() => void handleExportTransactions()}
                     className="theme-text-muted hover:bg-[var(--color-surface-muted)] p-1.5 rounded-md transition-colors"
                     title="Export transaction history"
                   >
@@ -945,11 +997,11 @@ export default function ChatHistorySidebar({
                     className="theme-surface-muted theme-border rounded-lg border p-3"
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <div>
+                      <div className="min-w-0">
                         <p className="theme-text-primary text-xs font-semibold capitalize">
                           {entry.kind.replace('_', ' ')}
                         </p>
-                        <p className="theme-text-secondary text-xs mt-1">
+                        <p className="theme-text-secondary break-words text-xs mt-1">
                           {entry.message}
                         </p>
                       </div>
@@ -980,26 +1032,12 @@ export default function ChatHistorySidebar({
                       entry.status !== 'cancelled' &&
                       entry.reference &&
                       Date.now() - new Date(entry.createdAt).getTime() <
-                      2 * 60 * 1000 && (
+                        2 * 60 * 1000 && (
                         <button
                           type="button"
-                          onClick={async () => {
-                            try {
-                              const res = await fetch(
-                                `/api/transfer-status/${entry.reference}`,
-                                { method: 'POST' },
-                              );
-                              const json = await res.json();
-                              if (json.success) {
-                                updateEntry(entry.id, {
-                                  status: 'cancelled',
-                                  message: 'Payout cancelled.',
-                                });
-                              }
-                            } catch (err) {
-                              console.error('Cancel error:', err);
-                            }
-                          }}
+                          onClick={() =>
+                            void handleCancelPayout(entry.id, entry.reference)
+                          }
                           className="mt-2 w-full flex items-center justify-center gap-1 theme-soft-danger hover:opacity-80 py-1.5 rounded text-xs font-medium transition-colors"
                         >
                           <X className="w-3.5 h-3.5" /> Cancel Payout

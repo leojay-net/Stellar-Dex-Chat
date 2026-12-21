@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { telemetry } from '@/lib/telemetry';
-import { isReplayEvent, replayCacheStats } from '@/lib/transferStore';
+import { isReplayEvent } from '@/lib/transferStore';
 import { getTransferStatus, setTransferStatus } from '@/lib/transferStore';
-import { env } from '@/lib/env';
+import { serverEnv as env } from '@/lib/serverEnv';
 import { publishPaymentStatus } from '@/lib/paymentStatusEvents';
 
 interface PaystackWebhookData {
@@ -30,8 +30,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const secretKey = env.PAYSTACK_SECRET_KEY;
-    // Fail-closed: reject immediately if the secret key is not configured.
-    // Never process a webhook without a verified signature.
+    
     if (!secretKey) {
       telemetry.addLog(
         span.spanId,
@@ -43,7 +42,9 @@ export async function POST(request: NextRequest) {
         success: false,
         error: 'Missing PAYSTACK_SECRET_KEY',
       });
-      console.error('PAYSTACK_SECRET_KEY is not configured. Rejecting webhook.');
+      console.error(
+        'PAYSTACK_SECRET_KEY is not configured. Rejecting webhook.',
+      );
       return NextResponse.json(
         { message: 'Webhook processing is not configured' },
         { status: 400 },
@@ -108,10 +109,15 @@ export async function POST(request: NextRequest) {
     try {
       event = JSON.parse(payload) as PaystackWebhookEvent;
     } catch {
-      telemetry.addLog(span.spanId, 'warn', 'Webhook payload is not valid JSON', {
-        endpoint: '/api/webhook',
-        payloadLength: payload.length,
-      });
+      telemetry.addLog(
+        span.spanId,
+        'warn',
+        'Webhook payload is not valid JSON',
+        {
+          endpoint: '/api/webhook',
+          payloadLength: payload.length,
+        },
+      );
       telemetry.finishSpan(span.spanId, {
         success: false,
         error: 'Invalid JSON payload',
@@ -123,37 +129,31 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const payloadHash = crypto
+    const _payloadHash = crypto
       .createHash('sha256')
       .update(payload)
       .digest('hex');
-    const replayKey = String(
-      event?.data?.id || event?.data?.reference || payloadHash,
-    );
-
-    if (isReplayEvent(replayKey)) {
-      const cache = replayCacheStats();
+    const dataId = event?.data?.id;
+    const dataRef = event?.data?.reference;
+    if (!dataId && !dataRef) {
       telemetry.addLog(
         span.spanId,
-        'warn',
-        'Webhook replay detected, ignoring event',
+        'error',
+        'Missing event data id and reference',
         {
-          replayKey,
           eventType: event.event,
-          cacheSize: cache.size,
-          cacheTtlMs: cache.ttlMs,
-          cacheMaxSize: cache.maxSize,
         },
       );
-      console.warn('Webhook replay detected and ignored', {
-        replayKey,
-        eventType: event.event,
+      telemetry.finishSpan(span.spanId, {
+        success: false,
+        error: 'Missing event data id and reference',
       });
-
-      const response = NextResponse.json({ received: true, duplicate: true });
-      telemetry.setTraceHeaders(response.headers, traceContext);
-      return response;
+      return NextResponse.json(
+        { message: 'Event data must contain id or reference' },
+        { status: 400 },
+      );
     }
+    const replayKey = `${event.event}:${dataId ?? dataRef}`;
 
     telemetry.addLog(span.spanId, 'info', 'Webhook signature verified', {
       eventType: event.event,
@@ -271,6 +271,8 @@ export async function POST(request: NextRequest) {
         });
         console.log('Unhandled webhook event:', event.event);
     }
+
+    isReplayEvent(replayKey);
 
     telemetry.addLog(span.spanId, 'info', 'Webhook processing completed', {
       eventType: event.event,

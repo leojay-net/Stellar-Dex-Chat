@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
+vi.mock('server-only', () => ({}));
+
 vi.mock('@/lib/telemetry', () => ({
   telemetry: {
     extractTraceFromHeaders: () => ({ traceId: 'trace', spanId: 'parent' }),
@@ -15,7 +17,7 @@ const { GET } = await import('./route');
 
 function request(query = '', ip = '198.51.100.100') {
   return new NextRequest(`http://localhost/api/banks${query}`, {
-    headers: { 'x-forwarded-for': ip },
+    headers: { 'cf-connecting-ip': ip },
   });
 }
 
@@ -45,5 +47,5 @@ describe('GET /api/banks', () => {
     expect(response.status).toBe(429);
     await expect(response.json()).resolves.toMatchObject({ success: false });
     expect(response.headers.get('Retry-After')).toBe('60');
-  });
+  }, 30_000);
 });

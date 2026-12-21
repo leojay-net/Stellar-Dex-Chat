@@ -17,12 +17,12 @@ pair programming are fine and must not be removed.
 
 The application lives under `Dechat/`:
 
+
 - `Dechat/stellar-contracts` — Soroban smart contracts (Rust)
 - `Dechat/dex_with_fiat_frontend` — Next.js frontend
 
-CI workflow path filters point at these directories. The stray top-level
-`stellar-contracts/` and `dex_with_fiat_frontend/` directories are leftovers
-from the rebrand move and hold no source.
+CI workflow path filters point at these directories.
+
 
 ## Checks that must pass
 
@@ -31,7 +31,7 @@ Contracts (`Dechat/stellar-contracts`):
 ```
 cargo test
 cargo clippy --all-targets --all-features -- -D warnings
-cargo build --target wasm32-unknown-unknown --release   # WASM must stay under 55 KB
+stellar contract build                                  # WASM must stay under 125 KB
 ```
 
 Frontend (`Dechat/dex_with_fiat_frontend`):

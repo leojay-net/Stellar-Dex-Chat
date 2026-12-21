@@ -1,5 +1,8 @@
 //! Snapshot tests for contract view functions.
 //! Tests the return shapes of get_receipt_by_index, get_accrued_fees, and get_total_deposited.
+//! These tests fail if the function return shapes change, preventing silent API changes.
+
+#![cfg(test)]
 
 use soroban_sdk::{
     testutils::{Address as _, Ledger},
@@ -9,7 +12,7 @@ use soroban_sdk::{
 
 use crate::{FiatBridge, FiatBridgeClient};
 
-fn setup(env: &Env) -> (FiatBridgeClient<'_>, Address, Address, TokenClient<'_>) {
+fn setup(env: &Env) -> (FiatBridgeClient, Address, Address, TokenClient) {
     let contract_id = env.register(FiatBridge, ());
     let client = FiatBridgeClient::new(env, &contract_id);
 
@@ -21,14 +24,42 @@ fn setup(env: &Env) -> (FiatBridgeClient<'_>, Address, Address, TokenClient<'_>)
     let token = TokenClient::new(env, &token_addr);
 
     let signers = vec![env, admin.clone()];
-    client.init(&admin, &token_addr, &10_000_000i128, &1i128, &signers, &1, &0);
+    client.init(
+        &admin,
+        &token_addr,
+        &10_000_000i128,
+        &1i128,
+        &signers,
+        &1,
+        &0,
+    );
 
     StellarAssetClient::new(env, &token_addr).mint(&admin, &10_000_000i128);
 
     (client, admin, token_addr, token)
 }
 
+fn make_deposit(
+    env: &Env,
+    client: &FiatBridgeClient,
+    token_addr: &Address,
+    depositor: &Address,
+    amount: i128,
+) {
+    StellarAssetClient::new(env, token_addr).mint(depositor, &amount);
+    client.deposit(
+        depositor,
+        &amount,
+        token_addr,
+        &Bytes::new(env),
+        &0,
+        &0,
+        &None,
+    );
+}
+
 /// Snapshot test for get_receipt_by_index return shape.
+/// Verifies that Receipt struct fields remain stable and in expected format.
 #[test]
 fn snapshot_get_receipt_by_index() {
     let env = Env::default();
@@ -39,41 +70,53 @@ fn snapshot_get_receipt_by_index() {
 
     let depositor = Address::generate(&env);
     let deposit_amount: i128 = 1_000_000;
-    StellarAssetClient::new(&env, &token_addr).mint(&depositor, &deposit_amount);
 
-    client.deposit(&depositor, &deposit_amount, &token_addr, &Bytes::new(&env), &0, &0, &None);
+    // Make a deposit to create a receipt
+    make_deposit(&env, &client, &token_addr, &depositor, deposit_amount);
 
-    let receipt = client.get_receipt_by_index(&0u64);
-    assert!(receipt.is_some(), "Receipt at index 0 should exist");
+    // Get the receipt by index
+    let receipt = client
+        .get_receipt_by_index(&0u64)
+        .expect("Receipt at index 0 should exist");
 
-    if let Some(receipt_data) = receipt {
-        // Receipt struct has: id, depositor, amount, ledger, reference, refunded, memo_hash
-        let _id = receipt_data.id.clone();
-        let _depositor_addr = receipt_data.depositor.clone();
-        let _amount = receipt_data.amount;
-        let _ledger = receipt_data.ledger;
-        let _refunded = receipt_data.refunded;
+    // Verify Receipt has the current contract fields
+    let _id = receipt.id.clone();
+    let _depositor_addr = receipt.depositor.clone();
+    let _receipt_token = receipt.token.clone();
+    let _amount = receipt.amount;
+    let _ledger = receipt.ledger;
+    let _reference = receipt.reference.clone();
+    let _memo_hash = receipt.memo_hash.clone();
 
-        assert_eq!(receipt_data.depositor, depositor, "Depositor should match");
-        assert_eq!(receipt_data.amount, deposit_amount, "Amount should match");
-        assert!(receipt_data.ledger > 0, "Ledger should be set");
-        assert!(!receipt_data.refunded, "Receipt should not be refunded");
-    }
+    assert_eq!(receipt.depositor, depositor, "Depositor should match");
+    assert_eq!(receipt.token, token_addr, "Token should match");
+    assert_eq!(receipt.amount, deposit_amount, "Amount should match");
+    assert_eq!(receipt.ledger, 500, "Ledger should be recorded");
+    assert!(receipt.reference.is_empty(), "Reference should be empty");
+    assert!(receipt.memo_hash.is_none(), "Memo hash should be absent");
 }
 
 /// Snapshot test for get_receipt_by_index with non-existent index.
+/// Verifies that querying invalid indices returns Option::None correctly.
 #[test]
 fn snapshot_get_receipt_by_index_nonexistent() {
     let env = Env::default();
     env.mock_all_auths();
 
-    let (client, _admin, _token_addr, _token) = setup(&env);
+    let (client, _admin, token_addr, _token) = setup(&env);
 
+    // Try to get a receipt that doesn't exist
     let receipt = client.get_receipt_by_index(&999u64);
-    assert!(receipt.is_none(), "Receipt at non-existent index should be None");
+
+    // Verify it returns None
+    assert!(
+        receipt.is_none(),
+        "Receipt at non-existent index should be None"
+    );
 }
 
-/// Snapshot test for get_accrued_fees.
+/// Snapshot test for get_accrued_fees return shape and value.
+/// Verifies fee accumulation returns i128 in expected format.
 #[test]
 fn snapshot_get_accrued_fees() {
     let env = Env::default();
@@ -83,10 +126,30 @@ fn snapshot_get_accrued_fees() {
     let (client, _admin, token_addr, _token) = setup(&env);
 
     let initial_fees = client.get_accrued_fees(&token_addr);
+
+    // Verify return type is i128 and starts at 0
     assert_eq!(initial_fees, 0i128, "Initial accrued fees should be 0");
+    assert!(initial_fees >= 0, "Accrued fees should never be negative");
+
+    // Make a deposit, then record fees through the fee-vault entrypoint.
+    let depositor = Address::generate(&env);
+    let deposit_amount: i128 = 1_000_000;
+    make_deposit(&env, &client, &token_addr, &depositor, deposit_amount);
+    client.accrue_fee(&token_addr, &10_000);
+
+    // Get updated fees
+    let updated_fees = client.get_accrued_fees(&token_addr);
+
+    // Verify fees increased
+    assert!(
+        updated_fees > initial_fees,
+        "Fees should increase after deposit"
+    );
+    assert!(updated_fees > 0, "Fees should be positive after deposit");
 }
 
-/// Snapshot test for get_total_deposited — returns i128 directly.
+/// Snapshot test for get_total_deposited return shape and value.
+/// Verifies total deposit tracking returns i128 with correct semantics.
 #[test]
 fn snapshot_get_total_deposited() {
     let env = Env::default();
@@ -96,18 +159,25 @@ fn snapshot_get_total_deposited() {
     let (client, _admin, token_addr, _token) = setup(&env);
 
     let initial_total = client.get_total_deposited();
-    assert_eq!(initial_total, 0i128, "Initial total deposited should be 0");
+    assert_eq!(initial_total, 0, "Initial total deposited should be 0");
 
+    // Make a deposit
     let depositor = Address::generate(&env);
     let deposit_amount: i128 = 1_000_000;
-    StellarAssetClient::new(&env, &token_addr).mint(&depositor, &deposit_amount);
-    client.deposit(&depositor, &deposit_amount, &token_addr, &Bytes::new(&env), &0, &0, &None);
+    make_deposit(&env, &client, &token_addr, &depositor, deposit_amount);
 
+    // Get updated total
     let updated_total = client.get_total_deposited();
-    assert_eq!(updated_total, deposit_amount, "Total deposited should equal the deposit amount");
+
+    // Verify total increased
+    assert_eq!(
+        updated_total, deposit_amount,
+        "Total deposited should equal the deposit amount"
+    );
 }
 
-/// Snapshot test for cumulative get_total_deposited.
+/// Snapshot test for get_total_deposited with multiple deposits.
+/// Verifies cumulative behavior of the total deposited view function.
 #[test]
 fn snapshot_get_total_deposited_cumulative() {
     let env = Env::default();
@@ -120,20 +190,26 @@ fn snapshot_get_total_deposited_cumulative() {
     let depositor2 = Address::generate(&env);
     let deposit1 = 1_000_000i128;
     let deposit2 = 2_000_000i128;
-    let sac = StellarAssetClient::new(&env, &token_addr);
-    sac.mint(&depositor1, &deposit1);
-    sac.mint(&depositor2, &deposit2);
 
-    client.deposit(&depositor1, &deposit1, &token_addr, &Bytes::new(&env), &0, &0, &None);
+    // First deposit
+    make_deposit(&env, &client, &token_addr, &depositor1, deposit1);
     let total_after_first = client.get_total_deposited();
     assert_eq!(total_after_first, deposit1);
 
-    client.deposit(&depositor2, &deposit2, &token_addr, &Bytes::new(&env), &0, &0, &None);
+    // Second deposit
+    make_deposit(&env, &client, &token_addr, &depositor2, deposit2);
     let total_after_second = client.get_total_deposited();
-    assert_eq!(total_after_second, deposit1 + deposit2, "Total deposited should be cumulative");
+
+    // Verify cumulative total
+    assert_eq!(
+        total_after_second,
+        deposit1 + deposit2,
+        "Total deposited should be sum of all deposits"
+    );
 }
 
-/// Snapshot test for receipt field immutability.
+/// Snapshot test for receipt structure immutability.
+/// Verifies Receipt fields cannot change unexpectedly.
 #[test]
 fn snapshot_receipt_field_immutability() {
     let env = Env::default();
@@ -144,18 +220,22 @@ fn snapshot_receipt_field_immutability() {
 
     let depositor = Address::generate(&env);
     let deposit_amount: i128 = 1_000_000;
-    let block_ledger = env.ledger().sequence();
-    StellarAssetClient::new(&env, &token_addr).mint(&depositor, &deposit_amount);
 
-    client.deposit(&depositor, &deposit_amount, &token_addr, &Bytes::new(&env), &0, &0, &None);
+    // Make deposit
+    make_deposit(&env, &client, &token_addr, &depositor, deposit_amount);
 
-    let receipt = client.get_receipt_by_index(&0u64).expect("Receipt should exist");
+    // Retrieve receipt
+    let receipt = client
+        .get_receipt_by_index(&0u64)
+        .expect("Receipt should exist");
 
+    // Verify receipt fields are immutable and match what we set
+    assert_eq!(receipt.token, token_addr, "Token should match");
     assert_eq!(receipt.depositor, depositor, "Depositor should match");
     assert_eq!(receipt.amount, deposit_amount, "Amount should match");
-    assert!(receipt.ledger >= block_ledger, "Ledger should be >= block ledger");
+    assert_eq!(receipt.ledger, 500, "Ledger should be recorded");
 
-    // Idempotent reads
+    // Verify we can read fields multiple times (immutability check)
     let receipt_id_again = client.get_receipt_by_index(&0u64).unwrap().id;
-    assert_eq!(receipt_id_again, receipt.id, "Receipt id should be same on repeated reads");
+    assert_eq!(receipt_id_again, receipt.id, "Receipt ID should be stable");
 }

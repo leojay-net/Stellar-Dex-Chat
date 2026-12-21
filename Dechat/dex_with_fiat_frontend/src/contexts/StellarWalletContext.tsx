@@ -6,19 +6,19 @@ import {
   useState,
   useCallback,
   useEffect,
+  useMemo,
   ReactNode,
 } from 'react';
-import {
-  isConnected as freighterIsConnected,
-  getAddress,
-  getNetwork,
-  signTransaction,
-  requestAccess,
-  setAllowed,
-} from '@stellar/freighter-api';
-import { Networks } from '@stellar/stellar-sdk';
 import { fetchXlmBalance } from '@/lib/stellarContract';
+import { WalletAdapter, WalletInfo } from '@/lib/wallets/types';
+import {
+  getAdapterById,
+  getAvailableWallets,
+  getDefaultAdapter,
+  setSelectedWalletId,
+} from '@/lib/wallets';
 
+const TESTNET_PASSPHRASE = 'Test SDF Network ; September 2015';
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const STORAGE_KEY_ADDRESS = 'stellar_address';
 const STORAGE_KEY_INDEX = 'stellar_selected_account_index';
@@ -28,29 +28,29 @@ export const EXPECTED_NETWORK = 'TESTNET';
 
 declare global {
   interface Window {
-    freighter?: {
-      getAccounts?: () => Promise<{ accounts: string[]; error?: string }>;
-      setAllowedBack?: (address: string) => Promise<void>;
+    xBull?: {
+      isInstalled?: () => boolean;
+      connect?: () => Promise<{
+        address: string;
+        network: string;
+        networkPassphrase: string;
+      }>;
+      getAddress?: () => Promise<string>;
+      getNetwork?: () => Promise<{
+        network: string;
+        networkPassphrase: string;
+      }>;
+      signTransaction?: (
+        xdr: string,
+        options?: { address?: string; networkPassphrase?: string },
+      ) => Promise<string>;
+      disconnect?: () => Promise<void>;
+      getAccounts?: () => Promise<string[]>;
+      switchAccount?: (address: string) => Promise<void>;
     };
+    /** Test-only bridge, registered only for E2E or non-production builds. */
     mockStellarConnect?: (address: string) => void;
   }
-}
-
-async function getFreighterAccounts(): Promise<{
-  accounts: string[];
-  error?: string;
-}> {
-  if (typeof window !== 'undefined' && window.freighter?.getAccounts) {
-    return window.freighter.getAccounts();
-  }
-  return { accounts: [], error: 'Freighter getAccounts not available' };
-}
-
-async function setFreighterAllowedBack(address: string): Promise<void> {
-  if (typeof window !== 'undefined' && window.freighter?.setAllowedBack) {
-    return window.freighter.setAllowedBack(address);
-  }
-  await setAllowed();
 }
 
 export interface StellarWalletConnection {
@@ -59,6 +59,8 @@ export interface StellarWalletConnection {
   isConnected: boolean;
   network: string;
   networkPassphrase: string;
+  walletId?: string;
+  walletName?: string;
 }
 
 export interface WalletAccount {
@@ -71,7 +73,7 @@ interface StellarWalletContextType {
   accounts: WalletAccount[];
   selectedAccountIndex: number;
   xlmBalance: string;
-  selectAccount: (index: number) => void;
+  selectAccount: (index: number) => Promise<void>;
   connect: () => Promise<void>;
   disconnect: () => void;
   signTx: (xdr: string) => Promise<string>;
@@ -80,8 +82,14 @@ interface StellarWalletContextType {
   error: string | null;
   sessionExpired: boolean;
   clearSessionExpired: () => void;
-  mockConnect: (address: string) => void;
+  mockConnect?: (address: string) => void;
   isNetworkMismatch: boolean;
+  refreshXlmBalance: () => Promise<void>;
+  // New wallet adapter methods
+  availableWallets: WalletInfo[];
+  selectedWalletId: string | null;
+  selectWallet: (walletId: string) => Promise<void>;
+  activeAdapter: WalletAdapter | null;
 }
 
 const defaultConnection: StellarWalletConnection = {
@@ -92,11 +100,14 @@ const defaultConnection: StellarWalletConnection = {
   networkPassphrase: '',
 };
 
-const StellarWalletContext = createContext<
+export const StellarWalletContext = createContext<
   StellarWalletContextType | undefined
 >(undefined);
 
 export function StellarWalletProvider({ children }: { children: ReactNode }) {
+  const mockWalletEnabled =
+    process.env.NEXT_PUBLIC_E2E === 'true' ||
+    process.env.NODE_ENV !== 'production';
   const [connection, setConnection] =
     useState<StellarWalletConnection>(defaultConnection);
   const [accounts, setAccounts] = useState<WalletAccount[]>([]);
@@ -106,29 +117,61 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [xlmBalance, setXlmBalance] = useState('');
+  const [availableWallets, setAvailableWallets] = useState<WalletInfo[]>([]);
+  const [selectedWalletId, setSelectedWalletIdState] = useState<string | null>(
+    null,
+  );
+  const [activeAdapter, setActiveAdapter] = useState<WalletAdapter | null>(
+    null,
+  );
 
   useEffect(() => {
-    const check = async () => {
+    let cancelled = false;
+    const initWallets = async () => {
       try {
-        const result = await freighterIsConnected();
-        setIsFreighterInstalled(!result.error && result.isConnected);
-      } catch {
-        setIsFreighterInstalled(false);
+        const wallets = await getAvailableWallets();
+        if (cancelled) return;
+        setAvailableWallets(wallets);
+
+        const freighter = wallets.find((wallet) => wallet.id === 'freighter');
+        setIsFreighterInstalled(freighter?.isInstalled ?? false);
+
+        const adapter = await getDefaultAdapter();
+        if (!cancelled && adapter) {
+          setActiveAdapter(adapter);
+          setSelectedWalletIdState(adapter.id);
+        }
+      } catch (initError) {
+        if (!cancelled) {
+          setError(
+            initError instanceof Error
+              ? initError.message
+              : 'Failed to initialize wallets',
+          );
+        }
       }
     };
-    check();
+    void initWallets();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY_ADDRESS);
-    const storedIndex = localStorage.getItem(STORAGE_KEY_INDEX);
-    const storedTimestamp = localStorage.getItem(STORAGE_KEY_TIMESTAMP);
-    if (stored && isFreighterInstalled) {
+    if (!activeAdapter) return;
+    let cancelled = false;
+
+    const restoreSession = async () => {
+      const stored = localStorage.getItem(STORAGE_KEY_ADDRESS);
+      const storedIndex = localStorage.getItem(STORAGE_KEY_INDEX);
+      const storedTimestamp = localStorage.getItem(STORAGE_KEY_TIMESTAMP);
+      if (!stored || !(await activeAdapter.isInstalled())) return;
+
       const connectionTime = storedTimestamp
         ? parseInt(storedTimestamp, 10)
         : 0;
-      const now = Date.now();
-      if (now - connectionTime > SESSION_TTL_MS) {
+      if (Date.now() - connectionTime > SESSION_TTL_MS) {
         localStorage.removeItem(STORAGE_KEY_ADDRESS);
         localStorage.removeItem(STORAGE_KEY_INDEX);
         localStorage.removeItem(STORAGE_KEY_TIMESTAMP);
@@ -138,76 +181,94 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
         setSelectedAccountIndex(0);
         return;
       }
-      getAddress()
-        .then(async (addrResult) => {
-          if (!addrResult.error && addrResult.address === stored) {
-            const netResult = await getNetwork();
-            const accountsResult = await getFreighterAccounts();
-            if (!accountsResult.error && accountsResult.accounts.length > 0) {
-              const walletAccounts: WalletAccount[] =
-                accountsResult.accounts.map((addr: string, idx: number) => ({
-                  address: addr,
-                  label: `Account ${idx + 1}`,
-                }));
-              setAccounts(walletAccounts);
-              const savedIndex = storedIndex ? parseInt(storedIndex, 10) : 0;
-              const validIndex = Math.min(
-                savedIndex,
-                walletAccounts.length - 1,
-              );
-              setSelectedAccountIndex(validIndex >= 0 ? validIndex : 0);
-            }
-            setConnection({
-              address: addrResult.address,
-              publicKey: addrResult.address,
-              isConnected: true,
-              network: netResult.network || 'TESTNET',
-              networkPassphrase: netResult.networkPassphrase || '',
-            });
-            fetchXlmBalance(addrResult.address).then(setXlmBalance).catch(() => {});
-          }
-        })
-        .catch(() => {});
-    }
-  }, [isFreighterInstalled]);
+
+      const address = await activeAdapter.getAddress();
+      if (cancelled || address !== stored) return;
+
+      const [netResult, accountsResult] = await Promise.all([
+        activeAdapter.getNetwork(),
+        activeAdapter.getAccounts(),
+      ]);
+      if (cancelled) return;
+
+      const walletAccounts = accountsResult.map((account, index) => ({
+        address: account,
+        label: `Account ${index + 1}`,
+      }));
+      setAccounts(walletAccounts);
+      const savedIndex = storedIndex ? parseInt(storedIndex, 10) : 0;
+      const validIndex = Math.min(savedIndex, walletAccounts.length - 1);
+      setSelectedAccountIndex(validIndex >= 0 ? validIndex : 0);
+      setConnection({
+        address,
+        publicKey: address,
+        isConnected: true,
+        network: netResult.network || 'TESTNET',
+        networkPassphrase: netResult.networkPassphrase || '',
+        walletId: activeAdapter.id,
+        walletName: activeAdapter.name,
+      });
+
+      const balance = await fetchXlmBalance(address);
+      if (!cancelled) setXlmBalance(balance);
+    };
+
+    void restoreSession().catch((restoreError: unknown) => {
+      if (!cancelled) {
+        setError(
+          restoreError instanceof Error
+            ? restoreError.message
+            : 'Failed to restore wallet session',
+        );
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeAdapter]);
 
   const connect = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     setSessionExpired(false);
     try {
-      const accessResult = await requestAccess();
-      if (accessResult.error) throw new Error(String(accessResult.error));
+      const adapter = activeAdapter ?? (await getDefaultAdapter());
+      if (!adapter) {
+        setError('No wallet adapter available');
+        return;
+      }
+      if (!activeAdapter) {
+        setActiveAdapter(adapter);
+        setSelectedWalletIdState(adapter.id);
+      }
 
-      const addrResult = await getAddress();
-      if (addrResult.error) throw new Error(String(addrResult.error));
+      const result = await adapter.connect();
 
-      const netResult = await getNetwork();
-      const accountsResult = await getFreighterAccounts();
-
-      const passphrase = netResult.networkPassphrase || '';
-      if (passphrase !== Networks.TESTNET) {
-        setError('Please switch Freighter to Testnet');
+      const passphrase = result.networkPassphrase;
+      if (passphrase !== TESTNET_PASSPHRASE) {
+        setError(`Please switch ${adapter.name} to Testnet`);
         setConnection(defaultConnection);
         setAccounts([]);
         setSelectedAccountIndex(0);
         return;
       }
 
-      const addr = addrResult.address;
+      const addr = result.address;
       const now = Date.now();
       localStorage.setItem(STORAGE_KEY_ADDRESS, addr);
       localStorage.setItem(STORAGE_KEY_TIMESTAMP, String(now));
 
-      if (!accountsResult.error && accountsResult.accounts.length > 0) {
-        const walletAccounts: WalletAccount[] = accountsResult.accounts.map(
+      const accountsResult = await adapter.getAccounts();
+      if (accountsResult.length > 0) {
+        const walletAccounts: WalletAccount[] = accountsResult.map(
           (a: string, idx: number) => ({
             address: a,
             label: `Account ${idx + 1}`,
           }),
         );
         setAccounts(walletAccounts);
-        const currentIndex = accountsResult.accounts.indexOf(addr);
+        const currentIndex = accountsResult.indexOf(addr);
         setSelectedAccountIndex(currentIndex >= 0 ? currentIndex : 0);
         localStorage.setItem(
           STORAGE_KEY_INDEX,
@@ -219,18 +280,117 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
         address: addr,
         publicKey: addr,
         isConnected: true,
-        network: netResult.network || 'TESTNET',
+        network: result.network || 'TESTNET',
         networkPassphrase: passphrase,
+        walletId: adapter.id,
+        walletName: adapter.name,
       });
-      fetchXlmBalance(addr).then(setXlmBalance).catch(() => {});
+      fetchXlmBalance(addr)
+        .then(setXlmBalance)
+        .catch(() => {});
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to connect Freighter',
-      );
+      setError(err instanceof Error ? err.message : 'Failed to connect wallet');
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [activeAdapter]);
+
+  // Sync wallet state periodically
+  useEffect(() => {
+    if (!connection.isConnected || !activeAdapter) return;
+
+    let cancelled = false;
+    let syncing = false;
+    let activeAddress = connection.address;
+
+    const syncWallet = async () => {
+      if (cancelled || syncing) return;
+      syncing = true;
+      try {
+        const [address, netResult, accountsResult] = await Promise.all([
+          activeAdapter.getAddress(),
+          activeAdapter.getNetwork(),
+          activeAdapter.getAccounts(),
+        ]);
+        if (cancelled) return;
+        if (!address) {
+          setConnection(defaultConnection);
+          setAccounts([]);
+          setSelectedAccountIndex(0);
+          setXlmBalance('');
+          localStorage.removeItem(STORAGE_KEY_ADDRESS);
+          localStorage.removeItem(STORAGE_KEY_INDEX);
+          localStorage.removeItem(STORAGE_KEY_TIMESTAMP);
+          return;
+        }
+
+        const walletAccounts = accountsResult.map((account, index) => ({
+          address: account,
+          label: `Account ${index + 1}`,
+        }));
+        const accountIndex = Math.max(
+          0,
+          walletAccounts.findIndex((account) => account.address === address),
+        );
+
+        setConnection((previous) => {
+          if (
+            previous.address === address &&
+            previous.network === netResult.network &&
+            previous.networkPassphrase === netResult.networkPassphrase
+          ) {
+            return previous;
+          }
+          return {
+            address,
+            publicKey: address,
+            isConnected: true,
+            network: netResult.network,
+            networkPassphrase: netResult.networkPassphrase,
+            walletId: activeAdapter.id,
+            walletName: activeAdapter.name,
+          };
+        });
+
+        if (walletAccounts.length > 0) {
+          setAccounts((previous) =>
+            previous.length === walletAccounts.length &&
+            previous.every(
+              (account, index) =>
+                account.address === walletAccounts[index].address,
+            )
+              ? previous
+              : walletAccounts,
+          );
+          setSelectedAccountIndex(accountIndex);
+          localStorage.setItem(STORAGE_KEY_INDEX, String(accountIndex));
+        }
+
+        if (address !== activeAddress) {
+          activeAddress = address;
+          localStorage.setItem(STORAGE_KEY_ADDRESS, address);
+          localStorage.setItem(STORAGE_KEY_TIMESTAMP, String(Date.now()));
+          fetchXlmBalance(address)
+            .then((balance: string) => {
+              if (!cancelled && activeAddress === address) {
+                setXlmBalance(balance);
+              }
+            })
+            .catch(() => {});
+        }
+      } catch {
+        // Keep the last known wallet state when wallet is temporarily unavailable.
+      } finally {
+        syncing = false;
+      }
+    };
+
+    const interval = setInterval(() => void syncWallet(), 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [connection.address, connection.isConnected, activeAdapter]);
 
   const disconnect = useCallback(() => {
     localStorage.removeItem(STORAGE_KEY_ADDRESS);
@@ -246,22 +406,59 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
 
   const signTx = useCallback(
     async (xdr: string): Promise<string> => {
-      const result = await signTransaction(xdr, {
-        networkPassphrase: connection.networkPassphrase,
-        address: connection.address,
+      if (!connection.isConnected || !activeAdapter) {
+        throw new Error('Wallet is not connected');
+      }
+
+      const [address, netResult] = await Promise.all([
+        activeAdapter.getAddress(),
+        activeAdapter.getNetwork(),
+      ]);
+      if (!address) {
+        throw new Error(
+          `Unable to verify the active ${activeAdapter.name} account`,
+        );
+      }
+
+      const network = netResult.network;
+      const networkPassphrase = netResult.networkPassphrase;
+      if (
+        address !== connection.address ||
+        networkPassphrase !== TESTNET_PASSPHRASE
+      ) {
+        setConnection((previous) => ({
+          ...previous,
+          address,
+          publicKey: address,
+          network,
+          networkPassphrase,
+        }));
+        if (address !== connection.address) {
+          fetchXlmBalance(address)
+            .then(setXlmBalance)
+            .catch(() => {});
+        }
+        throw new Error(
+          networkPassphrase !== TESTNET_PASSPHRASE
+            ? `Please switch ${activeAdapter.name} to Testnet`
+            : `${activeAdapter.name} account changed. Please retry the transaction.`,
+        );
+      }
+
+      return activeAdapter.signTransaction(xdr, {
+        address,
+        networkPassphrase,
       });
-      if (result.error) throw new Error(String(result.error));
-      return result.signedTxXdr;
     },
-    [connection.address, connection.networkPassphrase],
+    [connection.address, connection.isConnected, activeAdapter],
   );
 
   const selectAccount = useCallback(
     async (index: number) => {
-      if (index < 0 || index >= accounts.length) return;
+      if (!activeAdapter || index < 0 || index >= accounts.length) return;
       const selectedAccount = accounts[index];
       try {
-        await setFreighterAllowedBack(selectedAccount.address);
+        await activeAdapter.switchAccount(selectedAccount.address);
         setSelectedAccountIndex(index);
         localStorage.setItem(STORAGE_KEY_INDEX, String(index));
         setConnection((prev) => ({
@@ -271,19 +468,31 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
         }));
         localStorage.setItem(STORAGE_KEY_ADDRESS, selectedAccount.address);
         localStorage.setItem(STORAGE_KEY_TIMESTAMP, String(Date.now()));
-        fetchXlmBalance(selectedAccount.address).then(setXlmBalance).catch(() => {});
+        fetchXlmBalance(selectedAccount.address)
+          .then(setXlmBalance)
+          .catch(() => {});
       } catch (err) {
         setError(
           err instanceof Error ? err.message : 'Failed to switch account',
         );
       }
     },
-    [accounts],
+    [accounts, activeAdapter],
   );
 
   const clearSessionExpired = useCallback(() => {
     setSessionExpired(false);
   }, []);
+
+  const refreshXlmBalance = useCallback(async () => {
+    if (!connection.address) return;
+    try {
+      const balance = await fetchXlmBalance(connection.address);
+      setXlmBalance(balance);
+    } catch (error) {
+      console.error('Failed to refresh XLM balance:', error);
+    }
+  }, [connection.address]);
 
   const mockConnect = useCallback((addr: string) => {
     const connectionData = {
@@ -291,7 +500,7 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
       publicKey: addr,
       isConnected: true,
       network: 'TESTNET',
-      networkPassphrase: 'Test SDF Network ; September 2015',
+      networkPassphrase: TESTNET_PASSPHRASE,
     };
     setConnection(connectionData);
     localStorage.setItem(STORAGE_KEY_ADDRESS, addr);
@@ -299,36 +508,93 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      window.mockStellarConnect = mockConnect;
-    }
-  }, [mockConnect]);
+    if (!mockWalletEnabled || typeof window === 'undefined') return;
+    window.mockStellarConnect = mockConnect;
+    return () => {
+      if (window.mockStellarConnect === mockConnect) {
+        delete window.mockStellarConnect;
+      }
+    };
+  }, [mockConnect, mockWalletEnabled]);
 
   const isNetworkMismatch =
     connection.isConnected &&
-    connection.network !== '' &&
-    connection.network.toUpperCase() !== EXPECTED_NETWORK;
+    connection.networkPassphrase !== TESTNET_PASSPHRASE;
+
+  const selectWallet = useCallback(async (walletId: string) => {
+    const adapter = getAdapterById(walletId);
+    if (!adapter) {
+      const message = 'Wallet not found';
+      setError(message);
+      throw new Error(message);
+    }
+
+    if (!(await adapter.isInstalled())) {
+      const message = `${adapter.name} is not installed`;
+      setError(message);
+      throw new Error(message);
+    }
+
+    setActiveAdapter(adapter);
+    setSelectedWalletId(walletId);
+    setSelectedWalletIdState(walletId);
+    setConnection(defaultConnection);
+    setAccounts([]);
+    setSelectedAccountIndex(0);
+    setXlmBalance('');
+    setError(null);
+  }, []);
+
+  const contextValue = useMemo(
+    () => ({
+      connection,
+      accounts,
+      selectedAccountIndex,
+      xlmBalance,
+      selectAccount,
+      connect,
+      disconnect,
+      signTx,
+      isFreighterInstalled,
+      isLoading,
+      error,
+      sessionExpired,
+      clearSessionExpired,
+      ...(mockWalletEnabled ? { mockConnect } : {}),
+      isNetworkMismatch,
+      refreshXlmBalance,
+      availableWallets,
+      selectedWalletId,
+      selectWallet,
+      activeAdapter,
+    }),
+    [
+      connection,
+      accounts,
+      selectedAccountIndex,
+      xlmBalance,
+      selectAccount,
+      connect,
+      disconnect,
+      signTx,
+      isFreighterInstalled,
+      isLoading,
+      error,
+      sessionExpired,
+      clearSessionExpired,
+      mockConnect,
+      mockWalletEnabled,
+      isNetworkMismatch,
+      refreshXlmBalance,
+      availableWallets,
+      selectedWalletId,
+      selectWallet,
+      activeAdapter,
+    ],
+  );
 
   return (
-    <StellarWalletContext.Provider
-      value={{
-        connection,
-        accounts,
-        selectedAccountIndex,
-        xlmBalance,
-        selectAccount,
-        connect,
-        disconnect,
-        signTx,
-        isFreighterInstalled,
-        isLoading,
-        error,
-        sessionExpired,
-        clearSessionExpired,
-        mockConnect,
-        isNetworkMismatch,
-      }}
-    >
+    <StellarWalletContext.Provider value={contextValue}>
       {children}
     </StellarWalletContext.Provider>
   );

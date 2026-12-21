@@ -1,21 +1,40 @@
 import { z } from 'zod';
 
+
+const nubanAccountNumber = z
+  .string()
+  .regex(/^\d{10}$/, 'Account number must be exactly 10 digits');
+const paystackBankCode = z
+  .string()
+  .regex(/^\d{3,6}$/, 'Bank code must be 3-6 digits');
+
 // Schema for create-recipient endpoint
 export const createRecipientSchema = z.object({
-  type: z.string().min(1, 'Type is required'),
-  name: z.string().min(1, 'Name is required'),
-  account_number: z.string().min(1, 'Account number is required'),
-  bank_code: z.string().min(1, 'Bank code is required'),
-  currency: z.string().min(1, 'Currency is required'),
+  type: z.string().min(1, 'Type is required').max(50, 'Type is too long'),
+  name: z.string().min(1, 'Name is required').max(100, 'Name is too long'),
+  account_number: nubanAccountNumber,
+  bank_code: paystackBankCode,
+  currency: z.enum(['NGN']),
 });
 
 export type CreateRecipientInput = z.infer<typeof createRecipientSchema>;
 
 // Schema for initiate-transfer endpoint
+export const MAX_TRANSFER_AMOUNT_NGN = 10_000_000;
+
 export const initiateTransferSchema = z.object({
   source: z.string().min(1, 'Source is required'),
   reason: z.string().optional(),
-  amount: z.number().positive('Amount must be positive'),
+  amount: z
+    .number()
+    .positive('Amount must be positive')
+    .max(MAX_TRANSFER_AMOUNT_NGN, 'Amount exceeds the transfer limit')
+    .refine(
+      (amount) =>
+        Math.abs(amount * 100 - Math.round(amount * 100)) <=
+        Number.EPSILON * Math.max(1, Math.abs(amount * 100)) * 4,
+      'Amount must have at most 2 decimal places',
+    ),
   recipient: z.string().min(1, 'Recipient is required'),
   reference: z.string().optional(),
 });
@@ -24,8 +43,8 @@ export type InitiateTransferInput = z.infer<typeof initiateTransferSchema>;
 
 // Schema for verify-account endpoint
 export const verifyAccountSchema = z.object({
-  accountNumber: z.string().min(1, 'Account number is required'),
-  bankCode: z.string().min(1, 'Bank code is required'),
+  accountNumber: nubanAccountNumber,
+  bankCode: paystackBankCode,
 });
 
 export type VerifyAccountInput = z.infer<typeof verifyAccountSchema>;
@@ -153,11 +172,12 @@ function calculateBackoffDelay(
   config: Required<RetryConfig>,
 ): number {
   // Exponential backoff: initialDelay * (multiplier ^ attempt)
-  const exponentialDelay = config.initialDelayMs * Math.pow(config.backoffMultiplier, attempt);
-  
+  const exponentialDelay =
+    config.initialDelayMs * Math.pow(config.backoffMultiplier, attempt);
+
   // Add jitter (±25%) to avoid thundering herd
   const jitter = exponentialDelay * 0.25 * (Math.random() * 2 - 1);
-  
+
   // Cap at max delay
   return Math.min(config.maxDelayMs, exponentialDelay + jitter);
 }
@@ -184,8 +204,10 @@ export async function withRetry<T>(
   const mergedConfig: Required<RetryConfig> = {
     ...DEFAULT_RETRY_CONFIG,
     ...config,
-    retryableStatusCodes: config.retryableStatusCodes ?? DEFAULT_RETRY_CONFIG.retryableStatusCodes,
-    retryableErrors: config.retryableErrors ?? DEFAULT_RETRY_CONFIG.retryableErrors,
+    retryableStatusCodes:
+      config.retryableStatusCodes ?? DEFAULT_RETRY_CONFIG.retryableStatusCodes,
+    retryableErrors:
+      config.retryableErrors ?? DEFAULT_RETRY_CONFIG.retryableErrors,
   };
 
   let lastError: unknown;
@@ -208,9 +230,9 @@ export async function withRetry<T>(
         error instanceof Response
           ? mergedConfig.retryableStatusCodes.includes(error.status)
           : error instanceof Error &&
-              mergedConfig.retryableStatusCodes.includes(
-                (error as HttpError).status ?? 0,
-              );
+            mergedConfig.retryableStatusCodes.includes(
+              (error as HttpError).status ?? 0,
+            );
 
       if (!isRetryableError && !isRetryableStatus) {
         throw error; // Non-retryable error, throw immediately
@@ -241,7 +263,7 @@ export async function fetchWithRetry(
 ): Promise<Response> {
   return withRetry(async () => {
     const response = await fetch(url, options);
-    
+
     if (!response.ok) {
       // Throw error to trigger retry for non-OK responses
       const error: HttpError = Object.assign(
@@ -250,7 +272,7 @@ export async function fetchWithRetry(
       );
       throw error;
     }
-    
+
     return response;
   }, config);
 }

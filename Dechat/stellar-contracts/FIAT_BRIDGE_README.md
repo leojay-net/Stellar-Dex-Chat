@@ -23,6 +23,9 @@ flowchart TD
         W3 -->|"execute_withdrawal(id, partial?)"| W4{ledger ≥\nunlock_ledger?}
         W4 -->|No| W5[❌ WithdrawalLocked]
         W4 -->|Yes| W6[Transfer tokens → recipient]
+        W3 -->|"reclaim_expired_withdrawal(id)"| WE1{ledger >\nunlock_ledger +\nexpiry_window?}
+        WE1 -->|No| WE2[❌ WithdrawalLocked]
+        WE1 -->|Yes| WE3[Remove request; credit amount\nto UserAvailableBalance — no transfer]
     end
 
     subgraph ADMIN["Admin Path"]
@@ -89,6 +92,52 @@ Admin privileges in the FiatBridge are strictly tied to the on-chain state. The 
 1. **Root of Trust**: The admin address is established during `init` and stored directly in the contract's instance storage (`DataKey::Admin`).
 2. **Authorization**: Any administrative operation (e.g., `withdraw`, `set_limit`) requires a cryptographic signature matching the stored admin address. This is enforced by `require_auth` at the Soroban SDK level.
 3. **Frontend Integration**: The Next.js frontend fetches the true admin address by calling `get_admin()` directly on the smart contract before displaying admin UI components or authorizing admin routes. 
+
+---
+
+## State Lifetime & Storage TTL Policy
+
+Soroban utilizes a state archival model where storage entries must have their Time-To-Live (TTL) periodically extended to prevent archival. The FiatBridge implements an automated TTL extension policy across all critical hot paths to guarantee uninterrupted operational availability.
+
+### Storage Tiers & Configuration Constants
+
+The contract uses standard TTL extension bounds:
+- **`MIN_TTL`**: `518,400` ledgers (~30 days at ~5 seconds per ledger).
+- **`MAX_TTL`**: `535,680` ledgers (~31 days at ~5 seconds per ledger).
+
+Whenever an entry's remaining lifetime falls below `MIN_TTL`, interacting with it on any supported hot path automatically extends its TTL out to `MAX_TTL`.
+
+### Monitored Persistent Storage Keys & Hot Paths
+
+| Key Pattern | Description | Auto-Extension Hot Paths |
+|---|---|---|
+| `DataKey::TokenRegistry(Address)` | Whitelisted token configurations, caps, and liability counters | `init`, `deposit`, `withdraw`, `request_withdrawal`, `execute_withdrawal`, `set_limit`, `release_liability`, `get_accrued_fees`, `get_accrued_fees_authenticated`, `trigger_emergency_recovery` |
+| `DataKey::WithdrawQueue(u64)` | Active queued withdrawal requests awaiting timelock maturity | `request_withdrawal`, `execute_withdrawal` (partial or full fulfillment), `get_withdrawal_request` |
+| `DataKey::Denied(Address)` & `DeniedIndex(u64)` | Sanctioned/denied account addresses and enumeration indexes | `deny_address`, `is_denied`, `reject_if_denied`, `get_denied_addresses` |
+| `DataKey::FeeVault(Address)` | Accrued protocol fee balance accumulators | `accrue_fee`, `withdraw_fees`, `withdraw_fees_batch`, `get_accrued_fees`, `get_accrued_fees_authenticated` |
+
+Instance storage (such as contract configuration, admin, paused state, and limits) is extended alongside contract execution to preserve core protocol parameters.
+
+---
+
+## Multisig Governance & Signer Rotation Policy
+
+The FiatBridge incorporates an on-chain multisig governance module for critical administrative actions.
+
+### Signer Rotation & Threshold Updates
+
+- Signer sets and signature thresholds are updated via the `update_multisig` governance action.
+- **Strict Multisig Gate**: Signer rotation and threshold updates cannot be executed directly or through single-admin batch operations (`execute_batch_admin`); they are strictly executable only through an approved multisig proposal (`execute_multisig_action`).
+- **Validation Invariants**:
+  - `signers.len() > 0` and `signers.len() <= MAX_SIGNERS` (20 signers maximum).
+  - `1 <= threshold <= signers.len()`.
+  - Signer addresses must be unique (no duplicates allowed).
+
+### Approval Recount at Execution
+
+- **Dynamic Recounting**: When `execute_multisig_action` is invoked, approvals are dynamically recounted against the currently active signer set stored in `DataKey::Signers`.
+- **Signer Revocation / Removal Impact**: If a signer approved an open proposal and was subsequently rotated out (removed) before execution, their approval is no longer counted toward the threshold.
+- **Threshold Enforcement**: If the number of remaining valid approvals from currently active signers is less than the current threshold, execution fails with `Error::ThresholdNotMet`. Additional approvals from active signers must be submitted before execution can proceed.
 
 ---
 
@@ -171,10 +220,15 @@ A GitHub Actions step validates that the error table stays in sync with the cont
 | `request_withdrawal(to, amount, token)` | admin | Queue a time-locked withdrawal |
 | `execute_withdrawal(id, partial?)` | — | Execute a queued withdrawal after unlock |
 | `cancel_withdrawal(id)` | admin | Cancel a queued withdrawal |
+| `reclaim_expired_withdrawal(id)` | admin | Remove an expired queued withdrawal and credit the amount back to the user's available balance — no token transfer occurs |
 | `set_limit(token, limit)` | admin | Update per-token deposit limit |
 | `set_limit_max_cap(max_cap)` | admin | Set the global ceiling for future per-token liability limits |
 | `get_set_limit_max_cap()` | — | Read the current global per-token limit ceiling |
 | `set_daily_deposit_limit(token, limit_per_day)` | admin | Set per-token 24-hour rolling-window deposit limit for users |
+| `register_token(token, limit, daily_limit)` | admin | Register an additional token (see [Token lifecycle](#token-lifecycle)) |
+| `get_token_config(token)` | — | Read a token's limits and accounting totals (`None` if unregistered) |
+| `set_slippage_threshold(threshold_bps)` | admin | Cap the `max_slippage` callers may pass to `deposit` / `execute_withdrawal` (0 = no cap) |
+| `set_operator_daily_limit(operator, limit)` | admin | Cap the operator's rolling 24h `withdraw` volume (0 = no cap) |
 | `set_cooldown(ledgers)` | admin | Set per-user deposit cooldown |
 | `transfer_admin(new_admin)` | admin | Initiate two-step admin transfer |
 | `accept_admin()` | pending admin | Complete admin transfer |
@@ -189,6 +243,125 @@ A GitHub Actions step validates that the error table stays in sync with the cont
 | `add_token_allowlist(token, address)` | admin | Add address to token-specific allowlist |
 | `remove_token_allowlist(token, address)` | admin | Remove address from token-specific allowlist |
 | `get_daily_deposit_record(user)` | — | Get 24h fiat deposit volume for a user |
+
+---
+
+## Token lifecycle
+
+The bridge keeps one `TokenConfig` per token under `TokenRegistry(token)`:
+per-deposit `limit`, per-user `daily_deposit_limit`, and the
+`total_deposited` / `total_withdrawn` / `total_liabilities` accumulators.
+
+1. **Primary token** – `init(admin, token, limit, …)` registers the primary
+   token (daily limit `0`, i.e. disabled). It is also stored as `Token` and is
+   the token reported by `get_limit`, `get_total_deposited`,
+   `get_total_withdrawn`, `get_total_liabilities` and `get_config_snapshot`.
+2. **Additional tokens** – the admin calls
+   `register_token(token, limit, daily_limit)`. `limit` must be `> 0` and within
+   `set_limit_max_cap`; `daily_limit` must be `0` (disabled) or `≤ limit`. A token
+   that is already registered (including the primary token) is rejected with
+   `TokenAlreadyRegistered` (320). A `TokenRegisteredEvent` is emitted.
+3. **Use** – a registered token can be passed as `token` to `deposit`,
+   `request_withdrawal` and `withdraw`, and to `withdraw_fees_batch`. Its
+   accounting is isolated: deposits and withdrawals of one token never touch
+   another token's `TokenConfig`, and the solvency invariant is checked per token.
+   Per-token allowlists (`set_token_allowlist_enabled`, `add_token_allowlist`)
+   apply to it as to the primary token.
+4. **Configuration** – `set_limit(token, …)` and
+   `set_daily_deposit_limit(token, …)` update an existing entry.
+   `get_token_config(token)` returns its current `TokenConfig`, or `None` if the
+   token is not registered.
+5. **Protection** – `rescue_token` refuses any registered token
+   (`RescueForbidden`), so deposited user funds can never be swept out as
+   "stray" tokens. There is no deregistration entrypoint.
+
+---
+
+## Supporting additional tokens
+
+This section walks an operator through the full workflow for adding a second token to a live deployment.
+
+### Step 1 — Register the token
+
+```bash
+stellar contract invoke \
+  --id $CONTRACT_ID \
+  --source-account $ADMIN_SECRET \
+  -- register_token \
+  --token $TOKEN_B_ADDRESS \
+  --limit 1000000000 \
+  --daily_limit 100000000
+```
+
+- `limit` is the maximum total deposited at any one time for token B (must be `> 0` and within `set_limit_max_cap`).
+- `daily_limit` is the per-user rolling-24-hour cap; pass `0` to disable.
+- The contract emits `TokenRegisteredEvent` on success and returns `TokenAlreadyRegistered` if the token is already in the registry.
+
+### Step 2 — Optionally enable the per-token allowlist
+
+```bash
+# Enable allowlist enforcement for token B
+stellar contract invoke --id $CONTRACT_ID --source-account $ADMIN_SECRET \
+  -- set_token_allowlist_enabled --token $TOKEN_B_ADDRESS --enabled true
+
+# Permit a specific depositor
+stellar contract invoke --id $CONTRACT_ID --source-account $ADMIN_SECRET \
+  -- add_token_allowlist --token $TOKEN_B_ADDRESS --address $USER_ADDRESS
+```
+
+### Step 3 — Adjust limits after deployment
+
+```bash
+# Update the deposit cap
+stellar contract invoke --id $CONTRACT_ID --source-account $ADMIN_SECRET \
+  -- set_limit --token $TOKEN_B_ADDRESS --limit 2000000000
+
+# Update the daily per-user limit
+stellar contract invoke --id $CONTRACT_ID --source-account $ADMIN_SECRET \
+  -- set_daily_deposit_limit --token $TOKEN_B_ADDRESS --limit_per_day 200000000
+```
+
+### Views that take a token argument (per-token)
+
+| Function | Description |
+|---|---|
+| `get_token_config(token)` | Full `TokenConfig` for the given token |
+| `get_user_available_balance(user, token)` | User's current available balance for that token |
+| `get_accrued_fees(token)` | Accrued protocol fees for that token |
+| `deposit(from, amount, token, …)` | Deposit using any registered token |
+| `withdraw(to, amount, token)` | Withdraw using any registered token |
+| `get_daily_deposit_record(user)` | Per-user daily volume (token-scoped internally) |
+
+### Views that report the **primary token only**
+
+The following views are **primary-token only** — they read from the `Token` key, not from an arbitrary `TokenRegistry` entry. Pass the primary token address explicitly when you need the same data for a secondary token.
+
+| Function | Returns for |
+|---|---|
+| `get_limit()` | Primary token |
+| `get_total_deposited()` | Primary token |
+| `get_total_withdrawn()` | Primary token |
+| `get_total_liabilities()` | Primary token |
+| `get_config_snapshot()` | Primary token |
+
+### Fee withdrawal per token
+
+Fees accrue in `DataKey::FeeVault(token_address)`, one accumulator per token. To withdraw:
+
+```bash
+# Single token
+stellar contract invoke --id $CONTRACT_ID --source-account $ADMIN_SECRET \
+  -- withdraw_fees --to $FEE_RECIPIENT --token $TOKEN_B_ADDRESS
+
+# Batch (all tokens in one call)
+stellar contract invoke --id $CONTRACT_ID --source-account $ADMIN_SECRET \
+  -- withdraw_fees_batch --to $FEE_RECIPIENT \
+  --tokens '["'$TOKEN_A_ADDRESS'","'$TOKEN_B_ADDRESS'"]'
+```
+
+### Rescue protection
+
+`rescue_token` is intended only for tokens accidentally sent to the contract address. It **always fails** (`RescueForbidden`) when called with any token that is in the registry, whether primary or secondary. This guarantees that an operator cannot sweep deposited user funds by calling `rescue_token` on a registered asset.
 
 ---
 

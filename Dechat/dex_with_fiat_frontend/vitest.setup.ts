@@ -2,6 +2,11 @@ import '@testing-library/jest-dom';
 import { afterEach, vi } from 'vitest';
 import { resetNetworkQueueForTests } from '@/lib/networkQueue';
 
+// `server-only` throws when imported outside a Next.js server bundle. Unit
+// tests exercise server modules directly, so neutralise it globally instead of
+// mocking it in every test file.
+vi.mock('server-only', () => ({}));
+
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
   value: vi.fn().mockImplementation((query: string) => ({
@@ -50,9 +55,13 @@ window.scrollTo = vi.fn();
 
 // Mock fetch by default
 if (!global.fetch) {
-  global.fetch = vi.fn().mockImplementation(() => Promise.resolve(new Response()));
+  global.fetch = vi
+    .fn()
+    .mockImplementation(() => Promise.resolve(new Response()));
 } else {
-  vi.spyOn(global, 'fetch').mockImplementation(() => Promise.resolve(new Response()));
+  vi.spyOn(global, 'fetch').mockImplementation(() =>
+    Promise.resolve(new Response()),
+  );
 }
 
 const originalError = console.error;

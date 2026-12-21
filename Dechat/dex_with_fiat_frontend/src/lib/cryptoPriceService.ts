@@ -1,10 +1,17 @@
-// Crypto price service for real-time price data
-// Using CoinGecko free API for demonstration
+import {
+  SUPPORTED_CURRENCIES,
+  type CryptoPrice,
+  type CryptoPriceResult,
+  type PriceSource,
+} from './priceTypes';
 
-export interface CryptoPrice {
-  [key: string]: {
-    [currency: string]: number;
-  };
+export { SUPPORTED_CURRENCIES } from './priceTypes';
+export type { CryptoPrice, CryptoPriceResult, PriceSource } from './priceTypes';
+
+export interface TokenPriceQuote {
+  price: number;
+  stale: boolean;
+  source: PriceSource;
 }
 
 export interface TokenPriceData {
@@ -26,89 +33,99 @@ export interface TickerData {
   [symbol: string]: TokenPriceWithChange;
 }
 
-// Token ID mapping for CoinGecko API
-const TOKEN_IDS: Record<string, string> = {
-  XLM: 'stellar',
-  ETH: 'ethereum',
-  BTC: 'bitcoin',
-  USDC: 'usd-coin',
-  USDT: 'tether',
-};
-
-// Supported fiat currencies — exported so UI can reference the same list
-export const SUPPORTED_CURRENCIES = [
-  'usd',
-  'eur',
-  'gbp',
-  'ngn',
-  'cad',
-  'aud',
-  'jpy',
-];
-
 // Cache for prices to avoid excessive API calls
 const priceCache: Map<string, TokenPriceData> = new Map();
-const inflightRequests: Map<string, Promise<number>> = new Map();
+const inflightRequests: Map<string, Promise<TokenPriceQuote>> = new Map();
 const CACHE_DURATION = 2 * 60 * 1000; // 2 minutes
 
-/**
- * Fetch real-time crypto prices from CoinGecko API
- */
+async function fetchServerPrices(
+  tokenSymbols: string[],
+  vsCurrencies: string[],
+): Promise<CryptoPriceResult> {
+  const response = await fetch('/api/prices');
+  if (!response.ok) {
+    throw new Error(`Price API error: ${response.status}`);
+  }
+
+  const result = (await response.json()) as CryptoPriceResult;
+  const prices: CryptoPrice = {};
+  for (const symbol of tokenSymbols) {
+    const token = symbol.toUpperCase();
+    const tokenPrices = result.prices[token];
+    for (const currency of vsCurrencies) {
+      const code = currency.toLowerCase();
+      if (!SUPPORTED_CURRENCIES.includes(code)) continue;
+      const price = tokenPrices?.[code];
+      if (price === undefined) continue;
+      prices[token] ??= {};
+      prices[token][code] = price;
+      const changeKey = `${code}_24h_change`;
+      const change = tokenPrices[changeKey];
+      if (change !== undefined) prices[token][changeKey] = change;
+    }
+  }
+
+  if (Object.keys(prices).length === 0) {
+    throw new Error(
+      'No prices available for the requested tokens and currencies',
+    );
+  }
+  return { ...result, prices };
+}
+
+/** Fetch live prices, or return the last good cache and flagged fallbacks. */
 export async function fetchCryptoPrices(
   tokenSymbols: string[],
   vsCurrencies: string[] = ['usd', 'eur', 'gbp', 'ngn'],
-): Promise<CryptoPrice> {
+): Promise<CryptoPriceResult> {
   try {
-    // Map symbols to CoinGecko IDs
-    const tokenIds = tokenSymbols
-      .map((symbol) => TOKEN_IDS[symbol.toUpperCase()])
-      .filter(Boolean);
-
-    if (tokenIds.length === 0) {
-      throw new Error('No valid token IDs found');
-    }
-
-    // Filter supported currencies
-    const validCurrencies = vsCurrencies.filter((currency) =>
-      SUPPORTED_CURRENCIES.includes(currency.toLowerCase()),
-    );
-
-    const idsParam = tokenIds.join(',');
-    const currenciesParam = validCurrencies.join(',');
-
-    const url = `https://api.coingecko.com/api/v3/simple/price?ids=${idsParam}&vs_currencies=${currenciesParam}&include_24hr_change=true`;
-
-    const response = await fetch(url, {
-      headers: {
-        Accept: 'application/json',
-      },
+    const result = await fetchServerPrices(tokenSymbols, vsCurrencies);
+    if (result.stale) return result;
+    const { prices } = result;
+    const lastUpdated = Date.now();
+    Object.entries(prices).forEach(([symbol, currencies]) => {
+      Object.entries(currencies).forEach(([currency, price]) => {
+        if (SUPPORTED_CURRENCIES.includes(currency) && Number.isFinite(price)) {
+          priceCache.set(`${symbol}_${currency}`, {
+            tokenSymbol: symbol,
+            prices: { [currency]: price },
+            lastUpdated,
+          });
+        }
+      });
     });
-
-    if (!response.ok) {
-      throw new Error(
-        `CoinGecko API error: ${response.status} ${response.statusText}`,
-      );
-    }
-
-    const data = await response.json();
-
-    // Convert back to token symbols
-    const priceData: CryptoPrice = {};
-    Object.entries(data).forEach(([coinId, prices]) => {
-      const tokenSymbol = Object.entries(TOKEN_IDS).find(
-        ([, id]) => id === coinId,
-      )?.[0];
-      if (tokenSymbol) {
-        priceData[tokenSymbol] = prices as { [currency: string]: number };
-      }
-    });
-
-    return priceData;
+    return result;
   } catch (error) {
     console.error('Error fetching crypto prices:', error);
+    const fallbackPrices = getFallbackPrices(tokenSymbols, vsCurrencies);
+    const prices: CryptoPrice = {};
+    let usedFallback = false;
+    let usedCache = false;
 
-    // Fallback to cached data or default values
-    return getFallbackPrices(tokenSymbols, vsCurrencies);
+    tokenSymbols.forEach((symbol) => {
+      const tokenSymbol = symbol.toUpperCase();
+      vsCurrencies.forEach((currency) => {
+        const currencyLower = currency.toLowerCase();
+        const cachedPrice = priceCache.get(`${tokenSymbol}_${currencyLower}`)
+          ?.prices[currencyLower];
+        const fallbackPrice = fallbackPrices[tokenSymbol]?.[currencyLower];
+        const price = cachedPrice ?? fallbackPrice;
+        if (cachedPrice !== undefined) usedCache = true;
+        if (price !== undefined) {
+          prices[tokenSymbol] ??= {};
+          prices[tokenSymbol][currencyLower] = price;
+        }
+        if (cachedPrice === undefined && fallbackPrice !== undefined) {
+          usedFallback = true;
+        }
+      });
+    });
+
+    return {
+      prices,
+      stale: true,
+      source: usedFallback || !usedCache ? 'fallback' : 'cache',
+    };
   }
 }
 
@@ -195,12 +212,23 @@ export async function getTokenPrice(
   tokenSymbol: string,
   vsCurrency: string = 'usd',
 ): Promise<number> {
+  return (await getTokenPriceWithStatus(tokenSymbol, vsCurrency)).price;
+}
+
+export async function getTokenPriceWithStatus(
+  tokenSymbol: string,
+  vsCurrency: string = 'usd',
+): Promise<TokenPriceQuote> {
   const cacheKey = `${tokenSymbol.toUpperCase()}_${vsCurrency.toLowerCase()}`;
   const cached = priceCache.get(cacheKey);
 
   // Return cached data if it's still fresh
   if (cached && Date.now() - cached.lastUpdated < CACHE_DURATION) {
-    return cached.prices[vsCurrency.toLowerCase()] || 0;
+    return {
+      price: cached.prices[vsCurrency.toLowerCase()] ?? 0,
+      stale: false,
+      source: 'cache',
+    };
   }
 
   // If there's already an in-flight request for this key, wait for it
@@ -209,37 +237,21 @@ export async function getTokenPrice(
     return existing;
   }
 
-  const promise = doFetchAndCache(tokenSymbol, vsCurrency, cacheKey, cached);
+  const promise = fetchCryptoPrices([tokenSymbol], [vsCurrency]).then(
+    (result) => ({
+      price:
+        result.prices[tokenSymbol.toUpperCase()]?.[vsCurrency.toLowerCase()] ??
+        0,
+      stale: result.stale,
+      source: result.source,
+    }),
+  );
   inflightRequests.set(cacheKey, promise);
 
   try {
     return await promise;
   } finally {
     inflightRequests.delete(cacheKey);
-  }
-}
-
-async function doFetchAndCache(
-  tokenSymbol: string,
-  vsCurrency: string,
-  cacheKey: string,
-  cached: TokenPriceData | undefined,
-): Promise<number> {
-  try {
-    const priceData = await fetchCryptoPrices([tokenSymbol], [vsCurrency]);
-    const price =
-      priceData[tokenSymbol.toUpperCase()]?.[vsCurrency.toLowerCase()] || 0;
-
-    priceCache.set(cacheKey, {
-      tokenSymbol: tokenSymbol.toUpperCase(),
-      prices: { [vsCurrency.toLowerCase()]: price },
-      lastUpdated: Date.now(),
-    });
-
-    return price;
-  } catch (error) {
-    console.error(`Error getting price for ${tokenSymbol}:`, error);
-    return cached?.prices[vsCurrency.toLowerCase()] || 0;
   }
 }
 
@@ -286,13 +298,8 @@ export async function convertFiatToCrypto(
 export async function getMultipleTokenPrices(
   tokenSymbols: string[],
   vsCurrencies: string[] = ['usd'],
-): Promise<CryptoPrice> {
-  try {
-    return await fetchCryptoPrices(tokenSymbols, vsCurrencies);
-  } catch (error) {
-    console.error('Error getting multiple token prices:', error);
-    return getFallbackPrices(tokenSymbols, vsCurrencies);
-  }
+): Promise<CryptoPriceResult> {
+  return fetchCryptoPrices(tokenSymbols, vsCurrencies);
 }
 
 /**
@@ -310,16 +317,6 @@ export async function fetchTickerData(
   vsCurrency: string = 'usd',
 ): Promise<TickerData> {
   try {
-    // Map symbols to CoinGecko IDs
-    const tokenIds = tokenSymbols
-      .map((symbol) => TOKEN_IDS[symbol.toUpperCase()])
-      .filter(Boolean);
-
-    if (tokenIds.length === 0) {
-      throw new Error('No valid token IDs found');
-    }
-
-    const idsParam = tokenIds.join(',');
     const currencyLower = vsCurrency.toLowerCase();
 
     // Only include supported currencies
@@ -327,30 +324,9 @@ export async function fetchTickerData(
       throw new Error(`Unsupported currency: ${vsCurrency}`);
     }
 
-    const url = `https://api.coingecko.com/api/v3/simple/price?ids=${idsParam}&vs_currencies=${currencyLower}&include_24hr_change=true`;
-
-    const response = await fetch(url, {
-      headers: {
-        Accept: 'application/json',
-      },
-    });
-
-    if (!response.ok) {
-      throw new Error(
-        `CoinGecko API error: ${response.status} ${response.statusText}`,
-      );
-    }
-
-    const data = await response.json();
-
-    // Convert to ticker format
+    const { prices } = await fetchServerPrices(tokenSymbols, [currencyLower]);
     const tickerData: TickerData = {};
-    Object.entries(data).forEach(([coinId, priceData]) => {
-      const tokenSymbol = Object.entries(TOKEN_IDS).find(
-        ([, id]) => id === coinId,
-      )?.[0];
-      
-      const priceRecord = priceData as Record<string, number | undefined>;
+    Object.entries(prices).forEach(([tokenSymbol, priceRecord]) => {
       if (tokenSymbol && priceRecord[currencyLower] !== undefined) {
         tickerData[tokenSymbol] = {
           symbol: tokenSymbol,
@@ -377,6 +353,8 @@ export interface LockedQuote {
   ngnAmount: number;
   lockedAt: number;
   expiresAt: number;
+  stale?: boolean;
+  source?: PriceSource;
 }
 
 /**
@@ -389,16 +367,18 @@ export async function fetchLockedQuote(
   amount: number,
   fiatCurrency: string = 'ngn',
 ): Promise<LockedQuote> {
-  const ngnAmount = await convertCryptoToFiat(
-    tokenSymbol,
-    amount,
-    fiatCurrency,
-  );
+  const quote = await getTokenPriceWithStatus(tokenSymbol, fiatCurrency);
+  if (quote.price <= 0 || !Number.isFinite(quote.price)) {
+    throw new Error(`No price data available for ${tokenSymbol}`);
+  }
+  const ngnAmount = amount * quote.price;
   const lockedAt = Date.now();
   return {
     ngnAmount,
     lockedAt,
     expiresAt: lockedAt + QUOTE_LOCK_DURATION_MS,
+    stale: quote.stale,
+    source: quote.source,
   };
 }
 

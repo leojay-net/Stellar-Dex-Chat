@@ -57,6 +57,9 @@
     "status": "Estado",
     "date": "Fecha"
   },
+  "history": {
+    "yesterday": "Ayer"
+  },
   "errors": {
     "101": "El contrato no ha sido inicializado.",
     "102": "El contrato ya ha sido inicializado.",
@@ -92,5 +95,57 @@
     "803": "Una o más operaciones del lote fallaron.",
     "901": "El nonce proporcionado es inválido (nonce demasiado alto/futuro).",
     "902": "El nonce proporcionado ya ha sido usado (intento de repetición)."
+  },
+  "splitView": {
+    "left": "Izquierda",
+    "right": "Derecha",
+    "paneAria": "Panel de comparación del hilo {label}",
+    "selectThreadAria": "Seleccionar hilo {label}",
+    "chooseThread": "— elige un hilo —",
+    "untitled": "Sin título",
+    "messagesAria": "Mensajes del hilo {label}",
+    "selectThreadAbove": "Selecciona un hilo arriba",
+    "noMessages": "No hay mensajes en este hilo",
+    "userMessageAria": "Mensaje del usuario",
+    "assistantMessageAria": "Mensaje del asistente",
+    "you": "Tú",
+    "assistant": "Asistente",
+    "copyAria": "Copiar mensaje al portapapeles",
+    "copyTitle": "Copiar mensaje",
+    "copied": "Mensaje copiado al portapapeles",
+    "copyFailed": "No se pudo copiar el mensaje",
+    "offline": "Estás sin conexión. La comparación de hilos no se actualizará hasta que te reconectes.",
+    "backOnline": "Conexión restablecida. Los paneles usarán los datos más recientes.",
+    "toolbarAria": "Acciones de comparación",
+    "title": "Comparar hilos",
+    "messageSelected": "Mensaje seleccionado",
+    "swapTitle": "Intercambiar hilos",
+    "swapAria": "Intercambiar hilos izquierdo y derecho",
+    "swap": "Intercambiar",
+    "closeTitle": "Cerrar comparación",
+    "closeAria": "Cerrar vista dividida",
+    "emptyTitle": "No hay hilos para comparar",
+    "emptyDescription": "Selecciona hilos de cada lado para empezar a comparar."
+  },
+  "chatSearch": {
+    "placeholder": "Buscar mensajes…",
+    "keywordAria": "Palabra clave de búsqueda",
+    "clearFilters": "Borrar filtros",
+    "close": "Cerrar búsqueda",
+    "advancedFilters": "Filtros avanzados",
+    "walletAddress": "Dirección de billetera",
+    "walletPlaceholder": "p. ej. GABCD…",
+    "walletAria": "Filtrar por dirección de billetera",
+    "from": "Desde",
+    "dateFromAria": "Fecha desde",
+    "to": "Hasta",
+    "dateToAria": "Fecha hasta",
+    "typeToSearch": "Escribe para buscar mensajes",
+    "noResults": "No se encontraron mensajes",
+    "resultsAria": "Resultados de búsqueda",
+    "you": "Tú",
+    "assistant": "Asistente",
+    "resultCountOne": "{count} resultado",
+    "resultCountOther": "{count} resultados"
   }
 }

@@ -8,9 +8,9 @@
 //! with `EVENT_VERSION` the way every other bridge event does, and it stays
 //! silent on the rejected paths.
 
-use crate::{Error, FiatBridge, FiatBridgeClient, EVENT_VERSION};
+use crate::{DataKey, Error, FiatBridge, FiatBridgeClient, EVENT_VERSION};
 use soroban_sdk::{
-    testutils::{Address as _, Events as _},
+    testutils::{Address as _, Events as _, Ledger as _},
     token,
     xdr::{ContractEventBody, ScSymbol, ScVal, StringM},
     Address, Env, Vec,
@@ -121,21 +121,30 @@ fn event_reports_previous_cap_across_successive_changes() {
 
     // No cap configured yet, so `previous` is the 0 sentinel.
     bridge.set_max_operators(&4);
-    assert_eq!(last_event_u32_field(&env, &contract_id, "previous"), Some(0));
+    assert_eq!(
+        last_event_u32_field(&env, &contract_id, "previous"),
+        Some(0)
+    );
     assert_eq!(
         last_event_u32_field(&env, &contract_id, "max_operators"),
         Some(4)
     );
 
     bridge.set_max_operators(&9);
-    assert_eq!(last_event_u32_field(&env, &contract_id, "previous"), Some(4));
+    assert_eq!(
+        last_event_u32_field(&env, &contract_id, "previous"),
+        Some(4)
+    );
     assert_eq!(
         last_event_u32_field(&env, &contract_id, "max_operators"),
         Some(9)
     );
 
     bridge.set_max_operators(&2);
-    assert_eq!(last_event_u32_field(&env, &contract_id, "previous"), Some(9));
+    assert_eq!(
+        last_event_u32_field(&env, &contract_id, "previous"),
+        Some(9)
+    );
     assert_eq!(
         last_event_u32_field(&env, &contract_id, "max_operators"),
         Some(2)
@@ -158,7 +167,7 @@ fn event_reports_active_operator_count() {
     );
 
     bridge.set_operator(&Address::generate(&env), &true, &0);
-    bridge.set_operator(&Address::generate(&env), &true, &0);
+    bridge.set_operator(&Address::generate(&env), &true, &1);
 
     bridge.set_max_operators(&6);
     assert_eq!(
@@ -178,7 +187,10 @@ fn setting_unlimited_cap_emits_event() {
     bridge.set_max_operators(&3);
     bridge.set_max_operators(&0);
 
-    assert_eq!(last_event_u32_field(&env, &contract_id, "previous"), Some(3));
+    assert_eq!(
+        last_event_u32_field(&env, &contract_id, "previous"),
+        Some(3)
+    );
     assert_eq!(
         last_event_u32_field(&env, &contract_id, "max_operators"),
         Some(0)
@@ -201,7 +213,10 @@ fn idempotent_call_still_emits_with_equal_previous_and_new() {
     // The event buffer holds the most recent invocation, so a non-empty buffer
     // here means the repeat call emitted rather than silently doing nothing.
     assert_eq!(bridge_event_count(&env, &contract_id), 1);
-    assert_eq!(last_event_u32_field(&env, &contract_id, "previous"), Some(8));
+    assert_eq!(
+        last_event_u32_field(&env, &contract_id, "previous"),
+        Some(8)
+    );
     assert_eq!(
         last_event_u32_field(&env, &contract_id, "max_operators"),
         Some(8)
@@ -218,8 +233,8 @@ fn rejected_call_emits_nothing_and_leaves_cap_unchanged() {
     let (contract_id, bridge, _admin) = setup_bridge(&env);
 
     bridge.set_operator(&Address::generate(&env), &true, &0);
-    bridge.set_operator(&Address::generate(&env), &true, &0);
-    bridge.set_operator(&Address::generate(&env), &true, &0);
+    bridge.set_operator(&Address::generate(&env), &true, &1);
+    bridge.set_operator(&Address::generate(&env), &true, &2);
 
     bridge.set_max_operators(&5);
 
@@ -233,7 +248,10 @@ fn rejected_call_emits_nothing_and_leaves_cap_unchanged() {
 
     // The cap did not move: a later valid change still reports 5 as previous.
     bridge.set_max_operators(&6);
-    assert_eq!(last_event_u32_field(&env, &contract_id, "previous"), Some(5));
+    assert_eq!(
+        last_event_u32_field(&env, &contract_id, "previous"),
+        Some(5)
+    );
 }
 
 /// An uninitialised contract rejects the call before any emission.
@@ -249,4 +267,75 @@ fn uninitialised_contract_emits_nothing() {
     assert_eq!(result, Err(Ok(Error::NotInitialized)));
 
     assert_eq!(bridge_event_count(&env, &contract_id), 0);
+}
+
+/// Live operator list as stored under `DataKey::OperatorList`.
+fn stored_operator_list(env: &Env, contract_id: &Address) -> Vec<Address> {
+    env.as_contract(contract_id, || {
+        env.storage()
+            .instance()
+            .get(&DataKey::OperatorList)
+            .unwrap_or(Vec::new(env))
+    })
+}
+
+/// Advance the ledger far enough that operators without a heartbeat are stale.
+fn advance_past_inactivity(env: &Env, bridge: &FiatBridgeClient) {
+    let threshold = bridge.get_inactivity_threshold();
+    env.ledger()
+        .with_mut(|li| li.sequence_number += threshold + 1);
+}
+
+/// `SetOperatorEvent.operator_count` is the live list length, measured after
+/// stale operators were pruned and the new one was appended.
+#[test]
+fn set_operator_event_count_matches_stored_operator_list() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (contract_id, bridge, _admin) = setup_bridge(&env);
+
+    let stale = Address::generate(&env);
+    bridge.set_operator(&stale, &true, &0);
+    bridge.set_operator(&Address::generate(&env), &true, &1);
+    let event_count = last_event_u32_field(&env, &contract_id, "operator_count");
+    assert_eq!(
+        event_count,
+        Some(stored_operator_list(&env, &contract_id).len())
+    );
+
+    // Everyone registered so far goes stale; the next add prunes them first.
+    advance_past_inactivity(&env, &bridge);
+    bridge.set_operator(&Address::generate(&env), &true, &2);
+
+    // Read the event first: later calls replace the event buffer.
+    let event_count = last_event_u32_field(&env, &contract_id, "operator_count");
+    let stored = stored_operator_list(&env, &contract_id);
+    assert_eq!(stored.len(), 1);
+    assert_eq!(event_count, Some(stored.len()));
+}
+
+/// `set_max_operators` below the live count fails with `ExceedsLimit`, and
+/// succeeds once the stale operators have been pruned.
+#[test]
+fn set_max_operators_below_live_count_fails_until_pruned() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (_contract_id, bridge, _admin) = setup_bridge(&env);
+
+    let stale_a = Address::generate(&env);
+    let stale_b = Address::generate(&env);
+    bridge.set_operator(&stale_a, &true, &0);
+    bridge.set_operator(&stale_b, &true, &1);
+
+    assert_eq!(
+        bridge.try_set_max_operators(&1),
+        Err(Ok(Error::ExceedsLimit))
+    );
+
+    advance_past_inactivity(&env, &bridge);
+    bridge.prune_inactive_operators();
+
+    bridge.set_max_operators(&1);
+    assert!(!bridge.is_operator(&stale_a));
+    assert!(!bridge.is_operator(&stale_b));
 }

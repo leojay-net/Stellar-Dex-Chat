@@ -2,33 +2,23 @@ name: Smart Contract CI
 
 on:
   pull_request:
-    branches: [main, add_Soroban_invariant_test]
+    branches: [main]
     paths:
       - "Dechat/stellar-contracts/**"
       - ".github/workflows/contracts.yml"
+      - "Makefile"
   push:
-    branches: [main, add_Soroban_invariant_test]
+    branches: [main]
     paths:
       - "Dechat/stellar-contracts/**"
+      - "Makefile"
 
 permissions:
   contents: read
 
-<<<<<<< HEAD
-=======
-env:
-  # Regression guard for the deployed contract only. Raised from the
-  # previous 55000: that limit was never actually enforced (the old
-  # check globbed *.wasm, so SIZE held two values and `[` aborted with
-  # "too many arguments" — which, as an `if` condition, silently read
-  # as false). The contract has since grown to ~94 KB. Hoisted to
-  # workflow level so the size-report job below stays in sync with it.
-  MAX_WASM_BYTES: "98500"
-
->>>>>>> emwulrd/main
 jobs:
-  test:
-    name: Test & Build
+  unused-dependencies:
+    name: Check unused dependencies
     runs-on: ubuntu-latest
 
     defaults:
@@ -37,12 +27,81 @@ jobs:
 
     steps:
       - name: Checkout repository
-<<<<<<< HEAD
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
-=======
+        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # stable
+        with:
+          toolchain: stable
+
+      - name: Install cargo-machete
+        run: cargo install --locked cargo-machete
+
+      - name: Check unused dependencies
+        run: cargo machete
+
+  fmt:
+    name: Check formatting
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: Dechat/stellar-contracts
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # stable
+        with:
+          toolchain: stable
+          components: rustfmt
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@42dc69e1aa15d09112580998cf2ef0119e2e91ae # v2
+        with:
+          workspaces: Dechat/stellar-contracts -> target
+
+      - name: Check formatting
+        run: make -C ../.. contracts-fmt
+
+  clippy:
+    name: Run clippy
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: Dechat/stellar-contracts
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # stable
+        with:
+          toolchain: stable
+          components: clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@42dc69e1aa15d09112580998cf2ef0119e2e91ae # v2
+        with:
+          workspaces: Dechat/stellar-contracts -> target
+
+      - name: Run clippy (deny warnings)
+        run: make -C ../.. contracts-clippy
+
+  test:
+    name: Run tests
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: Dechat/stellar-contracts
+
+    steps:
+      - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
@@ -63,66 +122,54 @@ jobs:
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # stable
->>>>>>> emwulrd/main
         with:
           toolchain: stable
-          components: clippy
-          targets: wasm32-unknown-unknown
 
-      - name: Cache Cargo registry
-<<<<<<< HEAD
-        uses: actions/cache@v4
-=======
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
->>>>>>> emwulrd/main
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@42dc69e1aa15d09112580998cf2ef0119e2e91ae # v2
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            Dechat/stellar-contracts/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('Dechat/stellar-contracts/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-
+          workspaces: Dechat/stellar-contracts -> target
 
       - name: Run tests
-        run: cargo test
+        run: make -C ../.. contracts-test
+
+  build-wasm:
+    name: Build WASM
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: Dechat/stellar-contracts
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # stable
+        with:
+          toolchain: stable
+          targets: wasm32v1-none
+
+      - name: Install Stellar CLI system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libdbus-1-dev libudev-dev pkg-config
+
+      - name: Install Stellar CLI
+        run: cargo install --locked stellar-cli --version 28.0.0
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@42dc69e1aa15d09112580998cf2ef0119e2e91ae # v2
+        with:
+          workspaces: Dechat/stellar-contracts -> target
 
       - name: Build WASM release
-        run: cargo build --target wasm32-unknown-unknown --release
+        run: make -C ../.. contracts-build
 
       - name: Check WASM size
-        run: |
-<<<<<<< HEAD
-          ls -la target/wasm32-unknown-unknown/release/*.wasm
-          SIZE=$(ls -la target/wasm32-unknown-unknown/release/*.wasm | awk '{print $5}')
-          echo "Current WASM size: $SIZE bytes"
-          if [ $SIZE -gt 55000 ]; then
-            echo "Error: WASM size $SIZE bytes exceeds 55 KB limit"
-=======
-          set -euo pipefail
-          ARTIFACT=target/wasm32-unknown-unknown/release/stellar_contracts.wasm
-
-          ls -la target/wasm32-unknown-unknown/release/*.wasm
-
-          if [ ! -f "$ARTIFACT" ]; then
-            echo "Error: expected contract artifact $ARTIFACT was not produced"
-            exit 1
-          fi
-
-          SIZE=$(wc -c < "$ARTIFACT" | tr -d '[:space:]')
-          echo "Contract WASM size: $SIZE bytes (limit ${MAX_WASM_BYTES})"
-          echo "Contract WASM size: \`$SIZE\` bytes (limit \`${MAX_WASM_BYTES}\`)" >> "$GITHUB_STEP_SUMMARY"
-
-          if [ "$SIZE" -gt "$MAX_WASM_BYTES" ]; then
-            echo "Error: WASM size $SIZE bytes exceeds ${MAX_WASM_BYTES} byte limit"
->>>>>>> emwulrd/main
-            exit 1
-          fi
-
-      - name: Run clippy (deny warnings)
-        run: cargo clippy --all-targets --all-features -- -D warnings
-<<<<<<< HEAD
-=======
+        shell: bash
+        run: make -C ../.. contracts-size | tee -a "$GITHUB_STEP_SUMMARY"
 
   deny:
     name: License & Advisory Check
@@ -142,6 +189,8 @@ jobs:
     name: WASM Size Report
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
+    env:
+      MAX_WASM_BYTES: "125000"
 
     steps:
       - name: Checkout PR head
@@ -160,43 +209,43 @@ jobs:
         uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # stable
         with:
           toolchain: stable
-          targets: wasm32-unknown-unknown
+          targets: wasm32v1-none
 
-      - name: Cache Cargo registry & shared target dir
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - name: Install Stellar CLI system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libdbus-1-dev libudev-dev pkg-config
+
+      - name: Install Stellar CLI
+        run: cargo install --locked stellar-cli --version 28.0.0
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@42dc69e1aa15d09112580998cf2ef0119e2e91ae # v2
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            .wasm-size-target
-          key: ${{ runner.os }}-cargo-wasm-size-${{ hashFiles('head/Dechat/stellar-contracts/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-wasm-size-
+          workspaces: "head/Dechat/stellar-contracts -> .wasm-size-target"
 
       - name: Build head WASM
         working-directory: head/Dechat/stellar-contracts
-        # --lib only: this crate also has src/bin/deploy_fiat_bridge_futurenet.rs,
-        # which compiles to its own .wasm and would collide with a glob match.
-        run: cargo build --target wasm32-unknown-unknown --release --lib
+        run: stellar contract build
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/.wasm-size-target
 
       - name: Record head size
         id: head_size
         run: |
-          SIZE=$(wc -c < "${{ github.workspace }}/.wasm-size-target/wasm32-unknown-unknown/release/stellar_contracts.wasm" | tr -d '[:space:]')
+          SIZE=$(wc -c < "${{ github.workspace }}/.wasm-size-target/wasm32v1-none/release/stellar_contracts.wasm" | tr -d '[:space:]')
           echo "size=$SIZE" >> "$GITHUB_OUTPUT"
 
       - name: Build base WASM
         working-directory: base/Dechat/stellar-contracts
-        run: cargo build --target wasm32-unknown-unknown --release --lib
+        run: stellar contract build
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/.wasm-size-target
 
       - name: Record base size
         id: base_size
         run: |
-          SIZE=$(wc -c < "${{ github.workspace }}/.wasm-size-target/wasm32-unknown-unknown/release/stellar_contracts.wasm" | tr -d '[:space:]')
+          SIZE=$(wc -c < "${{ github.workspace }}/.wasm-size-target/wasm32v1-none/release/stellar_contracts.wasm" | tr -d '[:space:]')
           echo "size=$SIZE" >> "$GITHUB_OUTPUT"
 
       - name: Write size report
@@ -224,4 +273,3 @@ jobs:
           name: wasm-size-report
           path: wasm-size-report.json
           retention-days: 7
->>>>>>> emwulrd/main

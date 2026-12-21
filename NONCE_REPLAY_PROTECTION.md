@@ -79,10 +79,10 @@ fn validate_and_increment_nonce(env: &Env, operator: &Address, provided_nonce: u
         }
     }
 
-    // Increment nonce
+    // Increment nonce with overflow protection
     env.storage()
         .instance()
-        .set(&DataKey::OperatorNonce(operator.clone()), &(current_nonce + 1));
+        .set(&DataKey::OperatorNonce(operator.clone()), &(current_nonce.checked_add(1).ok_or(Error::Overflow)?));
 
     env.events().publish(
         (Symbol::new(env, "nonce_inc"), operator.clone()),
@@ -128,7 +128,7 @@ pub fn heartbeat(env: Env, operator: Address, nonce: u64) -> Result<(), Error> {
 
 Added 18 comprehensive tests covering all aspects of nonce-based replay protection:
 
-1. **test_operator_nonce_starts_at_zero** - Verifies initial nonce state
+1. **test_heartbeat_initial_nonce_is_one** - Verifies the first nonce after operator activation
 2. **test_heartbeat_with_valid_nonce_succeeds** - Tests normal operation
 3. **test_heartbeat_with_stale_nonce_fails** - Tests replay attack prevention
 4. **test_heartbeat_with_future_nonce_fails** - Tests invalid nonce rejection
@@ -174,15 +174,15 @@ The implementation ensures:
 ## Usage Example
 
 ```rust
-// Operator setup
+// Operator setup (admin set_operator nonce starts at 0)
 let operator = Address::generate(&env);
-bridge.set_operator(&operator, &true);
+bridge.set_operator(&operator, &true, &0);
 
-// First heartbeat (nonce = 0)
-bridge.heartbeat(&operator, &0);  // Success, nonce becomes 1
-
-// Second heartbeat (nonce = 1)
+// First heartbeat (nonce = 1)
 bridge.heartbeat(&operator, &1);  // Success, nonce becomes 2
+
+// Second heartbeat (nonce = 2)
+bridge.heartbeat(&operator, &2);  // Success, nonce becomes 3
 
 // Replay attempt (nonce = 1)
 bridge.heartbeat(&operator, &1);  // Fails with StaleNonce error
@@ -190,8 +190,8 @@ bridge.heartbeat(&operator, &1);  // Fails with StaleNonce error
 // Skip attempt (nonce = 5)
 bridge.heartbeat(&operator, &5);  // Fails with InvalidNonce error
 
-// Correct usage (nonce = 2)
-bridge.heartbeat(&operator, &2);  // Success, nonce becomes 3
+// Correct usage after nonce 3 is current
+bridge.heartbeat(&operator, &3);  // Success, nonce becomes 4
 ```
 
 ## Acceptance Criteria Met
@@ -259,7 +259,7 @@ All clients calling the `heartbeat` function must be updated to:
 
 1. Deploy the updated contract
 2. Update all operator clients to use the new signature
-3. Initialize operator nonces (they start at 0 automatically)
+3. Newly activated operators start with heartbeat nonce 1; query `get_operator_nonce` for the expected value
 4. Monitor for nonce-related errors in logs
 5. Verify replay protection is working as expected
 
@@ -303,8 +303,45 @@ The implementation publishes events for monitoring:
 3. **Operator Activity**: Track heartbeat frequency per operator
 4. **Replay Attempts**: Monitor `StaleNonce` errors as potential attacks
 
+## Overflow Prevention
+
+The nonce implementation includes comprehensive overflow protection to prevent nonce counter overflow and ensure replay protection remains functional even at high transaction volumes.
+
+### Nonce Increment Safety
+
+Nonce counters use `checked_add` to prevent overflow:
+
+```rust
+// Increment nonce with overflow protection
+env.storage()
+    .instance()
+    .set(&DataKey::OperatorNonce(operator.clone()), &(current_nonce.checked_add(1).ok_or(Error::Overflow)?));
+```
+
+**Safety guarantees:**
+- Returns `Error::Overflow` if incrementing would exceed `u64::MAX`
+- Effectively impossible in practice (would require 2⁶⁴ operations per operator)
+- Prevents nonce wraparound that could break replay protection
+
+### Overflow Prevention Strategy
+
+1. **Checked Arithmetic**: All nonce operations use `checked_add` instead of unchecked addition
+2. **Error Propagation**: Overflow errors are returned as `Error::Overflow` rather than panicking
+3. **Bounded Growth**: Nonce counters are bounded by `u64::MAX` (18.4 quintillion operations)
+4. **Per-Operator Isolation**: Each operator has independent nonce counter, preventing cross-operator overflow
+
+### Practical Considerations
+
+- **u64 Maximum**: 18,446,744,073,709,551,615 possible nonce values
+- **Transaction Rate**: At 1,000 transactions/second, would take ~584 years to overflow
+- **Monitoring**: Track nonce values to detect unusual patterns
+- **Recovery**: In practice, nonce overflow is virtually impossible
+
+See [OVERFLOW_PREVENTION_ARCHITECTURE.md](OVERFLOW_PREVENTION_ARCHITECTURE.md) for comprehensive overflow prevention details.
+
 ## References
 
 - [Stellar Smart Contracts Documentation](https://developers.stellar.org/docs/smart-contracts)
 - [Replay Attack Prevention Best Practices](https://en.wikipedia.org/wiki/Replay_attack)
 - [Nonce-Based Authentication](https://en.wikipedia.org/wiki/Cryptographic_nonce)
+- [Overflow Prevention Architecture](OVERFLOW_PREVENTION_ARCHITECTURE.md)

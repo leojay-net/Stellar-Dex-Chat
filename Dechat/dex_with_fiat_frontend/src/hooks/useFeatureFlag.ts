@@ -11,7 +11,11 @@ declare global {
     ) => void;
   }
 }
-import { FeatureFlag, getFeatureFlag, FeatureFlagNameSchema } from '@/lib/featureFlags';
+import {
+  FeatureFlag,
+  getFeatureFlag,
+  FeatureFlagNameSchema,
+} from '@/lib/featureFlags';
 
 function trackFeatureFlag(flag: string, enabled: boolean) {
   if (typeof window === 'undefined') return;
@@ -22,11 +26,32 @@ function trackFeatureFlag(flag: string, enabled: boolean) {
     if (prev === next) return;
     sessionStorage.setItem(key, next);
     if (typeof window.gtag === 'function') {
-      window.gtag('event', 'feature_flag_evaluated', { flag_name: flag, flag_enabled: enabled });
+      window.gtag('event', 'feature_flag_evaluated', {
+        flag_name: flag,
+        flag_enabled: enabled,
+      });
     }
   } catch {
     // telemetry must never throw
   }
+}
+
+/**
+ * Scrolls the element with the given id into view. Uses instant scrolling when
+ * the user prefers reduced motion. No-ops on the server or if the element is
+ * missing.
+ */
+function scrollToTarget(targetId: string) {
+  if (typeof window === 'undefined') return;
+  const element = document.getElementById(targetId);
+  if (!element) return;
+  const prefersReducedMotion =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)')?.matches === true;
+  element.scrollIntoView({
+    behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    block: 'center',
+  });
 }
 
 const useIsomorphicLayoutEffect =
@@ -51,7 +76,7 @@ export function useFeatureFlag(flag: FeatureFlag, scrollTargetId?: string) {
     if (!validation.success) {
       console.error(
         `[useFeatureFlag] Invalid feature flag name: "${flag}". ` +
-        `Expected one of: ${Object.keys(FeatureFlagNameSchema.enum).join(', ')}`
+          `Expected one of: ${Object.keys(FeatureFlagNameSchema.enum).join(', ')}`,
       );
       setIsEnabled(false);
       return;
@@ -62,12 +87,9 @@ export function useFeatureFlag(flag: FeatureFlag, scrollTargetId?: string) {
       setIsEnabled(newEnabled);
       trackFeatureFlag(flag, newEnabled);
 
-      // Auto-scroll behavior: if flag becomes enabled and scrollTargetId is provided, scroll to it
-      if (newEnabled && scrollTargetId && typeof window !== 'undefined') {
-        const element = document.getElementById(scrollTargetId);
-        if (element) {
-          element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
+      // Auto-scroll when the flag is enabled and a target was provided.
+      if (newEnabled && scrollTargetId) {
+        scrollToTarget(scrollTargetId);
       }
     }
 
@@ -96,4 +118,46 @@ export function featureFlagSectionDividerBorderClass(
   isDarkMode: boolean,
 ): string {
   return isDarkMode ? 'border-gray-700' : 'border-gray-200';
+}
+
+/**
+ * Hook to copy text to clipboard with user feedback.
+ * Provides a simple way to implement clipboard copy buttons with automatic
+ * cleanup of the success state after a short delay.
+ *
+ * @param successDuration - How long (in ms) to show the "copied" state. Defaults to 2000ms.
+ * @returns Object containing:
+ *   - copyToClipboard: Function to copy text to clipboard
+ *   - isCopied: Boolean indicating if text was recently copied
+ *
+ * @example
+ * ```tsx
+ * const { copyToClipboard, isCopied } = useClipboardCopy();
+ *
+ * <button onClick={() => copyToClipboard('text to copy')}>
+ *   {isCopied ? 'Copied!' : 'Copy'}
+ * </button>
+ * ```
+ */
+export function useClipboardCopy(successDuration: number = 2000) {
+  const [isCopied, setIsCopied] = useState(false);
+
+  const copyToClipboard = async (text: string) => {
+    if (typeof window === 'undefined') return;
+
+    try {
+      await navigator.clipboard.writeText(text);
+      setIsCopied(true);
+
+      // Reset the "copied" state after the specified duration
+      setTimeout(() => {
+        setIsCopied(false);
+      }, successDuration);
+    } catch (error) {
+      console.error('Failed to copy to clipboard:', error);
+      // Optionally, you could show an error state here
+    }
+  };
+
+  return { copyToClipboard, isCopied };
 }

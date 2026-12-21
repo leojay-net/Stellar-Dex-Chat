@@ -16,7 +16,7 @@ vi.mock('@/contexts/UserPreferencesContext', () => ({
 
 // Resolve real copy so the assertions below exercise the actual strings.
 vi.mock('@/contexts/TranslationContext', async () => {
-  const en = (await import('@/locales/en.json')).default as Record<
+  const en = (await import('@/locales/en.json')).default as unknown as Record<
     string,
     Record<string, string>
   >;
@@ -50,9 +50,8 @@ vi.mock('react-markdown', () => ({
 }));
 
 const { default: Message } = await import('@/components/Message');
-const { MAX_AUTO_RETRIES, RETRY_BASE_DELAY_MS } = await import(
-  '@/hooks/useMessageRetry'
-);
+const { MAX_AUTO_RETRIES, RETRY_BASE_DELAY_MS } =
+  await import('@/hooks/useMessageRetry');
 
 function failedMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
   return {
@@ -66,6 +65,7 @@ function failedMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
       retryAttempts: 0,
     },
     originalPayload: { content: 'Convert 100 XLM to USD' },
+    metadata: { status: 'failed' },
     ...overrides,
   };
 }

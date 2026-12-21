@@ -5,19 +5,18 @@ import { toastStore } from '@/lib/toastStore';
 
 describe('useToast telemetry', () => {
   let dispatchedEvents: CustomEvent[] = [];
+  const recordTelemetry = (event: Event) => {
+    dispatchedEvents.push(event as CustomEvent);
+  };
 
   beforeEach(() => {
     dispatchedEvents = [];
     toastStore.clearToasts();
-    window.addEventListener('toast_telemetry', (e) => {
-      dispatchedEvents.push(e as CustomEvent);
-    });
+    window.addEventListener('toast_telemetry', recordTelemetry);
   });
 
   afterEach(() => {
-    window.removeEventListener('toast_telemetry', (e) => {
-      dispatchedEvents.push(e as CustomEvent);
-    });
+    window.removeEventListener('toast_telemetry', recordTelemetry);
     toastStore.clearToasts();
   });
 
@@ -114,5 +113,28 @@ describe('useToast telemetry', () => {
 
     expect(result.current.toasts).toHaveLength(1);
     expect(result.current.toasts[0].message).toBe('Visible toast');
+  });
+
+  it('emits each telemetry event once even with multiple mounted useToast consumers', () => {
+    const { result: first } = renderHook(() => useToast());
+    const { result: second } = renderHook(() => useToast());
+
+    let toastId: string | null = null;
+    act(() => {
+      toastId = first.current.addToast('Single event', 'info');
+    });
+
+    expect(second.current.toasts).toHaveLength(1);
+    expect(
+      dispatchedEvents.filter((e) => e.detail?.event === 'toast_added'),
+    ).toHaveLength(1);
+
+    act(() => {
+      if (toastId) second.current.dismissToast(toastId);
+    });
+
+    expect(
+      dispatchedEvents.filter((e) => e.detail?.event === 'toast_dismissed'),
+    ).toHaveLength(1);
   });
 });

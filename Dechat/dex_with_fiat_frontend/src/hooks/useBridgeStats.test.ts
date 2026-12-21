@@ -1,4 +1,6 @@
+import React from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import useBridgeStats from './useBridgeStats';
 
@@ -21,14 +23,12 @@ const mockGetTotalDeposited = vi.mocked(getTotalDeposited);
 
 describe('useBridgeStats', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
     mockGetContractBalance.mockResolvedValue(100n);
     mockGetBridgeLimit.mockResolvedValue(1000n);
     mockGetTotalDeposited.mockResolvedValue(500n);
   });
 
   afterEach(() => {
-    vi.useRealTimers();
     vi.clearAllMocks();
   });
 
@@ -46,10 +46,30 @@ describe('useBridgeStats', () => {
     expect(result.current.error).toBeNull();
   });
 
+  it('keeps the server snapshot free of fetched values until hydration', () => {
+    mockGetContractBalance.mockResolvedValue(999n);
+
+    function StatsSnapshot() {
+      const { balance, loading } = useBridgeStats();
+      return React.createElement(
+        'output',
+        null,
+        `${balance ?? 'empty'}:${loading}`,
+      );
+    }
+
+    expect(renderToString(React.createElement(StatsSnapshot))).toBe(
+      '<output>empty:false</output>',
+    );
+    expect(mockGetContractBalance).not.toHaveBeenCalled();
+  });
+
   it('does not update state after unmount', async () => {
     let resolveBalance!: (v: bigint) => void;
     mockGetContractBalance.mockReturnValue(
-      new Promise<bigint>((resolve) => { resolveBalance = resolve; }),
+      new Promise<bigint>((resolve) => {
+        resolveBalance = resolve;
+      }),
     );
     mockGetBridgeLimit.mockResolvedValue(1000n);
     mockGetTotalDeposited.mockResolvedValue(500n);
@@ -59,9 +79,9 @@ describe('useBridgeStats', () => {
     unmount();
 
     // Resolve after unmount — should not throw or update state
-    expect(() => { resolveBalance(200n); }).not.toThrow();
-
-    await vi.runAllTimersAsync();
+    await act(async () => {
+      resolveBalance(200n);
+    });
 
     // State should remain at initial values since component was unmounted
     expect(result.current.balance).toBeNull();
@@ -72,8 +92,16 @@ describe('useBridgeStats', () => {
     let resolveSecond!: (v: bigint) => void;
 
     mockGetContractBalance
-      .mockReturnValueOnce(new Promise<bigint>((r) => { resolveFirst = r; }))
-      .mockReturnValueOnce(new Promise<bigint>((r) => { resolveSecond = r; }));
+      .mockReturnValueOnce(
+        new Promise<bigint>((r) => {
+          resolveFirst = r;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise<bigint>((r) => {
+          resolveSecond = r;
+        }),
+      );
     mockGetBridgeLimit.mockResolvedValue(1000n);
     mockGetTotalDeposited.mockResolvedValue(500n);
 
@@ -85,15 +113,15 @@ describe('useBridgeStats', () => {
     });
 
     // Resolve the second (newer) fetch first
-    resolveSecond(999n);
-
-    await waitFor(() => {
-      expect(result.current.loading).toBe(false);
+    await act(async () => {
+      resolveSecond(999n);
     });
+    expect(result.current.loading).toBe(false);
 
     // Now resolve the first (stale) fetch — its result should be discarded
-    resolveFirst(111n);
-    await vi.runAllTimersAsync();
+    await act(async () => {
+      resolveFirst(111n);
+    });
 
     // The newer fetch result (999n) should be preserved
     expect(result.current.balance).toBe(999n);
@@ -114,23 +142,24 @@ describe('useBridgeStats', () => {
 
   it('dispatches bridge_stats_telemetry events', async () => {
     const events: CustomEvent[] = [];
-    window.addEventListener('bridge_stats_telemetry', (e) => {
-      events.push(e as CustomEvent);
-    });
+    const record = (event: Event) => events.push(event as CustomEvent);
+    window.addEventListener('bridge_stats_telemetry', record);
 
-    const { unmount } = renderHook(() => useBridgeStats());
+    try {
+      const { unmount } = renderHook(() => useBridgeStats());
+      expect(
+        events.some((e) => e.detail?.event === 'bridge_stats_mounted'),
+      ).toBe(true);
 
-    await waitFor(() => {
-      expect(events.some((e) => e.detail?.event === 'bridge_stats_mounted')).toBe(true);
-    });
+      await waitFor(() => {
+        expect(
+          events.some((e) => e.detail?.event === 'bridge_stats_fetch_success'),
+        ).toBe(true);
+      });
 
-    await waitFor(() => {
-      expect(events.some((e) => e.detail?.event === 'bridge_stats_fetch_success')).toBe(true);
-    });
-
-    unmount();
-    window.removeEventListener('bridge_stats_telemetry', (e) => {
-      events.push(e as CustomEvent);
-    });
+      unmount();
+    } finally {
+      window.removeEventListener('bridge_stats_telemetry', record);
+    }
   });
 });

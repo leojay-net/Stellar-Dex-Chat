@@ -6,7 +6,6 @@ import {
   Shield,
   Zap,
   Globe,
-  CheckCircle,
   Play,
   Lock,
   Code,
@@ -30,6 +29,10 @@ import { useTheme } from '../contexts/ThemeContext';
 import { fetchTickerData } from '../lib/cryptoPriceService';
 import CopyButton from '@/components/ui/CopyButton';
 import OfflineStatusBanner from '@/components/OfflineStatusBanner';
+import ShortcutsHelp from '@/components/ShortcutsHelp';
+import { CONTRACT_ID } from '@/lib/stellarContract';
+import { useSingleKeyShortcuts } from '@/contexts/UserPreferencesContext';
+import { isEditableShortcutTarget } from '@/lib/keyboardShortcuts';
 
 interface FeatureCardProps {
   icon: React.ElementType;
@@ -108,42 +111,40 @@ const Step: React.FC<StepProps> = ({ number, title, description, delay }) => {
 
 export default function LandingPage() {
   const router = useRouter();
-  const [email, setEmail] = useState('');
-  const [isSubmitted, setIsSubmitted] = useState(false);
   const { isDarkMode, toggleDarkMode } = useTheme();
-  const [heroVisible, setHeroVisible] = useState(false);
+  const singleKeyShortcuts = useSingleKeyShortcuts();
   const [xlmPrice, setXlmPrice] = useState<number | null>(null);
   const [xlmChange, setXlmChange] = useState<number | null>(null);
   const [priceLoading, setPriceLoading] = useState(true);
 
-  const contractAddress =
-    'CB4L7Q6M3N7Z6K4L2A3B5C6D7E8F9G0H1I2J3K4L5M6N7O8P9Q0R1S2T3U4V5W6X7Y8Z9'; // Replace with actual deployed address
-
-  useEffect(() => {
-    setHeroVisible(true);
-  }, []);
+  const contractAddress = CONTRACT_ID;
 
   // Fetch XLM price data every 60 seconds
   useEffect(() => {
+    let isActive = true;
+
     const fetchPrice = async () => {
       try {
-        setPriceLoading(true);
+        if (isActive) setPriceLoading(true);
         const tickerData = await fetchTickerData(['XLM'], 'usd');
-        if (tickerData && tickerData.XLM) {
+        if (isActive && tickerData && tickerData.XLM) {
           setXlmPrice(tickerData.XLM.price);
           setXlmChange(tickerData.XLM.change24h || 0);
         }
       } catch (error) {
         console.error('Failed to fetch XLM price:', error);
       } finally {
-        setPriceLoading(false);
+        if (isActive) setPriceLoading(false);
       }
     };
 
-    fetchPrice();
-    const interval = setInterval(fetchPrice, 60000); // Refresh every 60 seconds
+    void fetchPrice();
+    const interval = setInterval(() => void fetchPrice(), 60000); // Refresh every 60 seconds
 
-    return () => clearInterval(interval);
+    return () => {
+      isActive = false;
+      clearInterval(interval);
+    };
   }, []);
 
   const handleGetStarted = () => {
@@ -154,15 +155,20 @@ export default function LandingPage() {
   // the theme. Ignored while focus is in the email field (or any other
   // form control) so typing "g"/"d" there isn't hijacked.
   useEffect(() => {
+    if (!singleKeyShortcuts) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable) {
+      if (
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        isEditableShortcutTarget(event.target)
+      ) {
         return;
       }
       if (event.key === 'g' || event.key === 'G') {
         event.preventDefault();
-        handleGetStarted();
+        router.push('/chat');
       } else if (event.key === 'd' || event.key === 'D') {
         event.preventDefault();
         toggleDarkMode();
@@ -171,17 +177,7 @@ export default function LandingPage() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router]);
-
-  const handleEmailSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSubmitted(true);
-    // Here you would typically send the email to your backend
-    setTimeout(() => {
-      router.push('/chat');
-    }, 1500);
-  };
+  }, [router, singleKeyShortcuts, toggleDarkMode]);
 
   const features = [
     {
@@ -260,12 +256,12 @@ export default function LandingPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] transition-colors duration-200">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[var(--background)] text-[var(--foreground)] transition-colors duration-200">
       {/* Offline Status Banner */}
       <OfflineStatusBanner />
 
-      {/* Theme Toggle Button */}
-      <div className="fixed top-6 right-6 z-50">
+      <div className="fixed top-6 right-6 z-50 flex items-center gap-2">
+        <ShortcutsHelp />
         <button
           onClick={toggleDarkMode}
           className="p-3 rounded-full bg-[var(--color-surface-elevated)] border border-[var(--color-border)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface)] transition-all duration-300 shadow-lg hover:shadow-blue-500/20 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -293,9 +289,7 @@ export default function LandingPage() {
             <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-blue-600/5 rounded-full blur-3xl animate-pulse delay-1000"></div>
           </div>
 
-          <div
-            className={`relative z-10 text-center max-w-5xl mx-auto transform transition-all duration-1000 ${heroVisible ? 'translate-y-0 opacity-100' : 'translate-y-12 opacity-0'}`}
-          >
+          <div className="relative z-10 text-center max-w-5xl mx-auto">
             <h1
               id="landing-hero-heading"
               className="text-5xl md:text-7xl font-bold mb-6 leading-tight"
@@ -377,10 +371,15 @@ export default function LandingPage() {
               <p className="text-sm text-[var(--color-text-muted)] mb-2">
                 Smart Contract Address
               </p>
-              <div className="flex items-center justify-between">
-                <code className="text-blue-400 font-mono text-sm break-all flex-1 mr-2">
+              <div className="flex min-w-0 items-center justify-between">
+                <a
+                  href={`https://stellar.expert/explorer/testnet/contract/${contractAddress}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-w-0 text-blue-400 font-mono text-sm break-all flex-1 mr-2 hover:underline"
+                >
                   {contractAddress}
-                </code>
+                </a>
                 <CopyButton value={contractAddress} />
               </div>
             </div>
@@ -552,7 +551,10 @@ export default function LandingPage() {
             <div className="grid md:grid-cols-2 gap-12">
               <div>
                 <h3 className="text-2xl font-semibold mb-6 flex items-center text-[var(--color-text-primary)]">
-                  <Network className="w-6 h-6 mr-3 text-blue-500" aria-hidden="true" />
+                  <Network
+                    className="w-6 h-6 mr-3 text-blue-500"
+                    aria-hidden="true"
+                  />
                   Stellar Assets
                 </h3>
                 <div className="grid grid-cols-2 gap-4">
@@ -583,7 +585,10 @@ export default function LandingPage() {
 
               <div>
                 <h3 className="text-2xl font-semibold mb-6 flex items-center text-[var(--color-text-primary)]">
-                  <Globe className="w-6 h-6 mr-3 text-green-500" aria-hidden="true" />
+                  <Globe
+                    className="w-6 h-6 mr-3 text-green-500"
+                    aria-hidden="true"
+                  />
                   Fiat Currencies
                 </h3>
                 <div className="grid grid-cols-2 gap-4">
@@ -758,51 +763,6 @@ export default function LandingPage() {
             <p className="text-xl text-[var(--color-text-secondary)] mb-8">
               Experience the future of XLM-to-fiat finance with our
               Soroban-powered platform
-            </p>
-
-            {!isSubmitted ? (
-              <form
-                onSubmit={handleEmailSubmit}
-                className="flex flex-col sm:flex-row gap-4 max-w-lg mx-auto"
-                aria-label="Early access email signup"
-              >
-                <label htmlFor="landing-email-input" className="sr-only">
-                  Email address for early access
-                </label>
-                <input
-                  id="landing-email-input"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Enter your email address"
-                  autoComplete="email"
-                  className="flex-1 px-4 py-3 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-primary)] placeholder-[var(--color-text-muted)] focus:outline-none focus:border-blue-500 transition-colors duration-300"
-                  required
-                />
-                <button
-                  type="submit"
-                  className="bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] px-6 py-3 rounded-lg font-semibold transition-all duration-300 hover:scale-105 whitespace-nowrap"
-                  aria-label="Submit email and launch app"
-                >
-                  Launch App
-                </button>
-              </form>
-            ) : (
-              <div
-                className="flex items-center justify-center space-x-2 text-green-400"
-                role="status"
-                aria-live="polite"
-              >
-                <CheckCircle className="w-6 h-6" aria-hidden="true" />
-                <span className="text-lg">
-                  Welcome to Stellar DeFi! Launching DeFi Hub...
-                </span>
-              </div>
-            )}
-
-            <p className="text-sm text-[var(--color-text-muted)] mt-4">
-              By signing up, you agree to our Terms of Service and Privacy
-              Policy
             </p>
           </div>
         </section>

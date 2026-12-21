@@ -14,6 +14,8 @@ We model the chat lifecycle as a deterministic finite-state machine with explici
 
 ## State Transition Diagram
 
+> Note: `INITIALIZE_SESSION` lands in `SKELETON_LOADING`, not `INITIALIZED`. A `LOAD_SESSION` event is required before the chat reaches `INITIALIZED`. The diagram below omits this intermediate step for brevity.
+
 ```
                         ┌──────────────────────────────────────────────┐
                         │                                              │
@@ -81,6 +83,7 @@ We model the chat lifecycle as a deterministic finite-state machine with explici
 | State | Purpose |
 |---|---|
 | `UNINITIALIZED` | Initial state before session setup |
+| `SKELETON_LOADING` | Placeholder shown while session data loads; entered by `INITIALIZE_SESSION`, left by `LOAD_SESSION` (or `ENCOUNTER_ERROR`) |
 | `INITIALIZED` | Session ready, awaiting first user message |
 | `AWAITING_USER_INPUT` | Chat idle, waiting for user to type |
 | `SENDING_MESSAGE` | Message submitted, awaiting AI response |
@@ -95,7 +98,8 @@ We model the chat lifecycle as a deterministic finite-state machine with explici
 
 | Event | Trigger |
 |---|---|
-| `INITIALIZE_SESSION` | App mount or new session |
+| `INITIALIZE_SESSION` | App mount or new session; moves `UNINITIALIZED` to `SKELETON_LOADING` |
+| `LOAD_SESSION` | Session data loaded; moves `SKELETON_LOADING` to `INITIALIZED` |
 | `SEND_MESSAGE` | User submits chat message |
 | `ANALYSIS_COMPLETE` | AI returns analysis |
 | `RECEIVE_CLARIFICATION` | User responds to clarification prompt |

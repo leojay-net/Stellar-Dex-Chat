@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
 const KEYBOARD_SHORTCUTS = {
   ADD_BENEFICIARY: 'Ctrl+B',
@@ -36,10 +36,7 @@ class RequestDeduplicator {
    * Get or create a promise for the given key.
    * If a request is already in-flight, return the existing promise.
    */
-  async fetch<T>(
-    key: string,
-    fetchFn: () => Promise<T>,
-  ): Promise<T> {
+  async fetch<T>(key: string, fetchFn: () => Promise<T>): Promise<T> {
     // Check if a request is already in-flight
     if (this.inFlightRequests.has(key)) {
       return this.inFlightRequests.get(key) as Promise<T>;
@@ -75,51 +72,64 @@ async function fetchBeneficiariesWithDedup(
   userId: string = 'current',
 ): Promise<Beneficiary[]> {
   return deduplicator.fetch(`beneficiaries:${userId}`, async () => {
-    try {
-      const response = await fetch(`/api/beneficiaries?userId=${encodeURIComponent(userId)}`);
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      const data = await response.json();
-      return Array.isArray(data) ? data : [];
-    } catch (error) {
-      console.error('Failed to fetch beneficiaries:', error);
-      // Return empty array on error to allow graceful fallback
-      return [];
+    const response = await fetch(
+      `/api/beneficiaries?userId=${encodeURIComponent(userId)}`,
+    );
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
     }
+    const data = await response.json();
+    return Array.isArray(data) ? data : [];
   });
 }
 
-export function useBeneficiaries(options?: { fetchFromApi?: boolean; userId?: string }) {
-  const { fetchFromApi = false, userId = 'current' } = options || {};
+export interface UseBeneficiariesOptions {
+  fetchFromApi?: boolean;
+  userId?: string;
+  /**
+   * When true, re-throws captured errors during render so an enclosing React
+   * ErrorBoundary can catch them and display a fallback UI.
+   */
+  throwOnError?: boolean;
+}
+
+export function useBeneficiaries(options?: UseBeneficiariesOptions) {
+  const {
+    fetchFromApi = false,
+    userId = 'current',
+    throwOnError = false,
+  } = options || {};
   const [beneficiaries, setBeneficiaries] = useState<Beneficiary[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [selectedIndex, setSelectedIndex] = useState<number>(-1);
-  const isMountedRef = useRef(false);
+  const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-    };
+    setIsMounted(true);
   }, []);
 
   // Fetch from API with deduplication if enabled
   useEffect(() => {
-    if (!fetchFromApi || typeof window === 'undefined') return;
+    if (!isMounted || !fetchFromApi || typeof window === 'undefined') return;
 
     let cancelled = false;
 
-    (async () => {
+    void (async () => {
       try {
         const data = await fetchBeneficiariesWithDedup(userId);
-        if (!cancelled && isMountedRef.current) {
+        if (!cancelled) {
           setBeneficiaries(Array.isArray(data) ? data : []);
+          setError(null);
           setIsLoaded(true);
         }
-      } catch (error) {
-        console.error('Error loading beneficiaries:', error);
-        if (!cancelled && isMountedRef.current) {
+      } catch (err) {
+        const normalized = err instanceof Error ? err : new Error(String(err));
+        console.error('Failed to fetch beneficiaries:', normalized);
+        if (!cancelled) {
+          setBeneficiaries([]);
+          setError(normalized);
           setIsLoaded(true);
         }
       }
@@ -128,22 +138,28 @@ export function useBeneficiaries(options?: { fetchFromApi?: boolean; userId?: st
     return () => {
       cancelled = true;
     };
-  }, [fetchFromApi, userId]);
+  }, [isMounted, fetchFromApi, userId, retryNonce]);
 
   // Load from localStorage if not fetching from API
   useEffect(() => {
-    if (fetchFromApi || typeof window === 'undefined') return;
+    if (!isMounted || fetchFromApi || typeof window === 'undefined') return;
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored) as Beneficiary[];
         setBeneficiaries(Array.isArray(parsed) ? parsed : []);
       }
-    } catch {
+      setError(null);
+    } catch (err) {
       setBeneficiaries([]);
+      setError(
+        err instanceof Error
+          ? err
+          : new Error('Failed to load beneficiaries from storage'),
+      );
     }
     setIsLoaded(true);
-  }, [fetchFromApi]);
+  }, [isMounted, fetchFromApi, retryNonce]);
 
   useEffect(() => {
     if (!isLoaded || typeof window === 'undefined') return;
@@ -179,6 +195,16 @@ export function useBeneficiaries(options?: { fetchFromApi?: boolean; userId?: st
     [],
   );
 
+  const updateBeneficiary = useCallback(
+    (id: string, updates: Partial<Omit<Beneficiary, 'id' | 'createdAt'>>) => {
+      setBeneficiaries((prev) =>
+        prev.map((beneficiary) =>
+          beneficiary.id === id ? { ...beneficiary, ...updates } : beneficiary,
+        ),
+      );
+    },
+    [],
+  );
   const renameBeneficiary = useCallback((id: string, newName: string) => {
     setBeneficiaries((prev) =>
       prev.map((b) => (b.id === id ? { ...b, name: newName } : b)),
@@ -197,54 +223,57 @@ export function useBeneficiaries(options?: { fetchFromApi?: boolean; userId?: st
   );
 
   // Keyboard shortcuts handling
-  const handleKeyboardShortcut = useCallback((event: KeyboardEvent) => {
-    const { ctrlKey, shiftKey, key } = event;
+  const handleKeyboardShortcut = useCallback(
+    (event: KeyboardEvent) => {
+      const { ctrlKey, shiftKey, key } = event;
 
-    // Add beneficiary: Ctrl+B
-    if (ctrlKey && !shiftKey && key === 'b') {
-      event.preventDefault();
-      // This would typically trigger a UI action to add beneficiary
-      // For now, we'll just log or provide a callback
-      return 'add';
-    }
-
-    // Focus beneficiaries: Ctrl+Shift+B
-    if (ctrlKey && shiftKey && key === 'B') {
-      event.preventDefault();
-      return 'focus';
-    }
-
-    // Navigation: ArrowUp/ArrowDown when beneficiaries are focused
-    if (key === 'ArrowUp' && selectedIndex > 0) {
-      event.preventDefault();
-      setSelectedIndex(selectedIndex - 1);
-      return 'navigate-up';
-    }
-
-    if (key === 'ArrowDown' && selectedIndex < beneficiaries.length - 1) {
-      event.preventDefault();
-      setSelectedIndex(selectedIndex + 1);
-      return 'navigate-down';
-    }
-
-    // Select: Enter
-    if (key === 'Enter' && selectedIndex >= 0) {
-      event.preventDefault();
-      return 'select';
-    }
-
-    // Delete: Delete key
-    if (key === 'Delete' && selectedIndex >= 0) {
-      event.preventDefault();
-      const beneficiaryToDelete = beneficiaries[selectedIndex];
-      if (beneficiaryToDelete) {
-        deleteBeneficiary(beneficiaryToDelete.id);
+      // Add beneficiary: Ctrl+B
+      if (ctrlKey && !shiftKey && key === 'b') {
+        event.preventDefault();
+        // This would typically trigger a UI action to add beneficiary
+        // For now, we'll just log or provide a callback
+        return 'add';
       }
-      return 'delete';
-    }
 
-    return null;
-  }, [selectedIndex, beneficiaries, deleteBeneficiary]);
+      // Focus beneficiaries: Ctrl+Shift+B
+      if (ctrlKey && shiftKey && key === 'B') {
+        event.preventDefault();
+        return 'focus';
+      }
+
+      // Navigation: ArrowUp/ArrowDown when beneficiaries are focused
+      if (key === 'ArrowUp' && selectedIndex > 0) {
+        event.preventDefault();
+        setSelectedIndex(selectedIndex - 1);
+        return 'navigate-up';
+      }
+
+      if (key === 'ArrowDown' && selectedIndex < beneficiaries.length - 1) {
+        event.preventDefault();
+        setSelectedIndex(selectedIndex + 1);
+        return 'navigate-down';
+      }
+
+      // Select: Enter
+      if (key === 'Enter' && selectedIndex >= 0) {
+        event.preventDefault();
+        return 'select';
+      }
+
+      // Delete: Delete key
+      if (key === 'Delete' && selectedIndex >= 0) {
+        event.preventDefault();
+        const beneficiaryToDelete = beneficiaries[selectedIndex];
+        if (beneficiaryToDelete) {
+          deleteBeneficiary(beneficiaryToDelete.id);
+        }
+        return 'delete';
+      }
+
+      return null;
+    },
+    [selectedIndex, beneficiaries, deleteBeneficiary],
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -265,12 +294,30 @@ export function useBeneficiaries(options?: { fetchFromApi?: boolean; userId?: st
     setSelectedIndex(-1);
   }, []);
 
+  const clearError = useCallback(() => {
+    setError(null);
+  }, []);
+
+  const retry = useCallback(() => {
+    setError(null);
+    setIsLoaded(false);
+    setRetryNonce((prev) => prev + 1);
+  }, []);
+
+  if (throwOnError && error) {
+    throw error;
+  }
+
   return {
     beneficiaries,
     isLoaded,
+    error,
+    clearError,
+    retry,
     selectedIndex,
     addBeneficiary,
     renameBeneficiary,
+    updateBeneficiary,
     deleteBeneficiary,
     getBeneficiary,
     selectBeneficiary,
