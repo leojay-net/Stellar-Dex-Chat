@@ -1093,7 +1093,6 @@ Repo Avatar
 - **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
-- **frontend:** Add unit test coverage for ThemeContext
 - **dx:** Pin all GitHub Actions to commit SHAs
 - **changelog:** Update changelog [skip ci]
 - **frontend:** Add comprehensive test coverage for issues #1174, #1157, #1156, #1164
@@ -1237,6 +1236,8 @@ Repo Avatar
 - Add implementation review for heartbeat nonce-based replay protection
 - Add implementation review for fee vault typed reads
 - Improve inline documentation and architectural guides for overflow prevention
+- **frontend:** Add unit tests for stellarContract.ts
+- **frontend:** Add unit test coverage for ThemeContext
 - **contract:** Add Soroban invariant tests for get_withdrawal_request
 - **contract:** Add Soroban invariant tests for cancel_withdrawal
 - **contract:** Add Soroban invariant tests for set_fee_recipient
@@ -1396,6 +1397,7 @@ Closes #1724, #1725, #1726, #1728
 - **frontend:** Add unit tests for usePaystackWebhookStatus
 - **frontend:** Add unit tests for offlineStatusSchema
 - **contracts:** Cover oracle failure modes in deposit and execute_withdrawal
+- **changelog:** Update changelog [skip ci]
 
 ### Deprecated
 
