@@ -132,7 +132,7 @@ describe('ReceiptDrawer print styles', () => {
 
   it('print button calls window.print when receipts exist', async () => {
     vi.useFakeTimers();
-    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => { });
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
     const { getByRole } = render(
       <ReceiptDrawer {...defaultProps} transactions={[sampleTransaction]} />,
     );

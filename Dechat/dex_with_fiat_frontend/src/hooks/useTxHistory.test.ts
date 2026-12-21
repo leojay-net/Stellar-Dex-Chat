@@ -106,7 +106,10 @@ describe('useTxHistory', () => {
       });
 
       act(() => {
-        result.current.updateEntry(id, { status: 'completed', txHash: 'abc123' });
+        result.current.updateEntry(id, {
+          status: 'completed',
+          txHash: 'abc123',
+        });
       });
 
       const updated = result.current.entries.find((e) => e.id === id);

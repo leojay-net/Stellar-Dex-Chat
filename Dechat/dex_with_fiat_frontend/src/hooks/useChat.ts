@@ -122,10 +122,11 @@ I'm your AI specialist for seamless XLM-to-fiat conversions on Stellar. I can he
 **Track transactions** from start to completion on Stellar Expert
 **Optimize timing** for better conversion rates
 
-${connection.isConnected
-          ? `**Freighter Connected**: Ready to check your XLM portfolio and start conversions!`
-          : `**Connect Freighter** to get started with personalized XLM portfolio analysis.`
-        }
+${
+  connection.isConnected
+    ? `**Freighter Connected**: Ready to check your XLM portfolio and start conversions!`
+    : `**Connect Freighter** to get started with personalized XLM portfolio analysis.`
+}
 
 What would you like to do today? I'm here to make your XLM-to-fiat journey smooth and profitable!`,
       timestamp: new Date(),
@@ -337,27 +338,14 @@ What would you like to do today? I'm here to make your XLM-to-fiat journey smoot
         prev.map((m) =>
           m.id === pendingAssistantId
             ? {
-              ...m,
-              content:
-                'Sorry, I encountered an error processing your request. Please try again.',
-              // Setting error here ensures hasError=true in the Message component so
-              // the red border and retry UI render for assistant messages, not just
-              // for the user's optimistic bubble (bug #758).
-              error: {
-                message: 'Failed to get a response. Please try again.',
-                timestamp: new Date(),
-                retryAttempts: m.error?.retryAttempts ?? 0,
-              },
-              metadata: {
-                ...m.metadata,
-                status: 'failed',
-              },
-            }
-            : m.id === optimisticUserId
-              ? {
                 ...m,
+                content:
+                  'Sorry, I encountered an error processing your request. Please try again.',
+                // Setting error here ensures hasError=true in the Message component so
+                // the red border and retry UI render for assistant messages, not just
+                // for the user's optimistic bubble (bug #758).
                 error: {
-                  message: 'Message failed to send. Please try again.',
+                  message: 'Failed to get a response. Please try again.',
                   timestamp: new Date(),
                   retryAttempts: m.error?.retryAttempts ?? 0,
                 },
@@ -366,6 +354,19 @@ What would you like to do today? I'm here to make your XLM-to-fiat journey smoot
                   status: 'failed',
                 },
               }
+            : m.id === optimisticUserId
+              ? {
+                  ...m,
+                  error: {
+                    message: 'Message failed to send. Please try again.',
+                    timestamp: new Date(),
+                    retryAttempts: m.error?.retryAttempts ?? 0,
+                  },
+                  metadata: {
+                    ...m.metadata,
+                    status: 'failed',
+                  },
+                }
               : m,
         ),
       );
@@ -547,32 +548,32 @@ What would you like to do today? I'm here to make your XLM-to-fiat journey smoot
         prev.map((m) =>
           m.id === pendingAssistantId
             ? {
-              ...m,
-              content: enhancedResponse,
-              metadata: {
-                ...m.metadata,
-                status: 'sent',
-                guardrail: analysis.guardrail,
-                transactionData: shouldShowTransactionData
-                  ? (analysis.extractedData as TransactionData)
-                  : undefined,
-                suggestedActions: generateSuggestedActions(analysis, {
-                  isWalletConnected: connection.isConnected,
-                  messageCount: newMessageCount,
-                  hasTransactionData: !!pendingTransactionData,
-                  shouldAutoTrigger: !!shouldAutoTrigger,
-                  isAdmin: isAdmin,
+                ...m,
+                content: enhancedResponse,
+                metadata: {
+                  ...m.metadata,
+                  status: 'sent',
+                  guardrail: analysis.guardrail,
+                  transactionData: shouldShowTransactionData
+                    ? (analysis.extractedData as TransactionData)
+                    : undefined,
+                  suggestedActions: generateSuggestedActions(analysis, {
+                    isWalletConnected: connection.isConnected,
+                    messageCount: newMessageCount,
+                    hasTransactionData: !!pendingTransactionData,
+                    shouldAutoTrigger: !!shouldAutoTrigger,
+                    isAdmin: isAdmin,
+                    lowConfidence: needsClarification,
+                  }),
+                  confirmationRequired:
+                    analysis.intent === 'fiat_conversion' ||
+                    shouldTriggerTransaction,
+                  autoTriggerTransaction: shouldTriggerTransaction,
+                  conversationCount: newMessageCount,
                   lowConfidence: needsClarification,
-                }),
-                confirmationRequired:
-                  analysis.intent === 'fiat_conversion' ||
-                  shouldTriggerTransaction,
-                autoTriggerTransaction: shouldTriggerTransaction,
-                conversationCount: newMessageCount,
-                lowConfidence: needsClarification,
-                clarificationQuestion: clarificationQuestion || undefined,
-              },
-            }
+                  clarificationQuestion: clarificationQuestion || undefined,
+                },
+              }
             : m,
         ),
       );
@@ -581,32 +582,32 @@ What would you like to do today? I'm here to make your XLM-to-fiat journey smoot
         prev.map((m) =>
           m.id === optimisticUserId
             ? {
-              ...m,
-              metadata: {
-                ...m.metadata,
-                status: 'sent',
-                guardrail: analysis.guardrail,
-                transactionData: shouldShowTransactionData
-                  ? (analysis.extractedData as TransactionData)
-                  : undefined,
-                suggestedActions: generateSuggestedActions(analysis, {
-                  isWalletConnected: connection.isConnected,
-                  messageCount: newMessageCount,
-                  hasTransactionData: !!pendingTransactionData,
-                  shouldAutoTrigger: !!shouldAutoTrigger,
-                  isAdmin: isAdmin,
+                ...m,
+                metadata: {
+                  ...m.metadata,
+                  status: 'sent',
+                  guardrail: analysis.guardrail,
+                  transactionData: shouldShowTransactionData
+                    ? (analysis.extractedData as TransactionData)
+                    : undefined,
+                  suggestedActions: generateSuggestedActions(analysis, {
+                    isWalletConnected: connection.isConnected,
+                    messageCount: newMessageCount,
+                    hasTransactionData: !!pendingTransactionData,
+                    shouldAutoTrigger: !!shouldAutoTrigger,
+                    isAdmin: isAdmin,
+                    lowConfidence: needsClarification,
+                    clarificationQuestion: clarificationQuestion || undefined,
+                  }),
+                  confirmationRequired:
+                    analysis.intent === 'fiat_conversion' ||
+                    shouldTriggerTransaction,
+                  autoTriggerTransaction: shouldTriggerTransaction,
+                  conversationCount: newMessageCount,
                   lowConfidence: needsClarification,
                   clarificationQuestion: clarificationQuestion || undefined,
-                }),
-                confirmationRequired:
-                  analysis.intent === 'fiat_conversion' ||
-                  shouldTriggerTransaction,
-                autoTriggerTransaction: shouldTriggerTransaction,
-                conversationCount: newMessageCount,
-                lowConfidence: needsClarification,
-                clarificationQuestion: clarificationQuestion || undefined,
-              },
-            }
+                },
+              }
             : m,
         ),
       );

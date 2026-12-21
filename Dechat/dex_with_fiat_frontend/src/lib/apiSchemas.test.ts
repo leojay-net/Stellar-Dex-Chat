@@ -7,11 +7,10 @@ import {
   createRecipientSchema,
 } from './apiSchemas';
 
-
 export interface ParsedTransaction {
   action: 'deposit' | 'withdraw' | 'send' | 'swap';
-  asset: string;   // 'XLM'
-  amount: string;  // string, so '250' stays '250' and avoids float formatting
+  asset: string; // 'XLM'
+  amount: string; // string, so '250' stays '250' and avoids float formatting
 }
 
 const VERBS = 'deposit|withdraw|send|swap';
@@ -19,8 +18,14 @@ const AMOUNT = String.raw`(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?`;
 const ASSET = '[a-zA-Z]{2,12}';
 
 // "deposit xlm 250"  and  "deposit 250 xlm"
-const ASSET_FIRST = new RegExp(`^\\s*(${VERBS})\\s+(${ASSET})\\s+${AMOUNT}\\s*$`, 'i');
-const AMOUNT_FIRST = new RegExp(`^\\s*(${VERBS})\\s+${AMOUNT}\\s+(${ASSET})\\s*$`, 'i');
+const ASSET_FIRST = new RegExp(
+  `^\\s*(${VERBS})\\s+(${ASSET})\\s+${AMOUNT}\\s*$`,
+  'i',
+);
+const AMOUNT_FIRST = new RegExp(
+  `^\\s*(${VERBS})\\s+${AMOUNT}\\s+(${ASSET})\\s*$`,
+  'i',
+);
 
 export function parseTransaction(message: string): ParsedTransaction | null {
   let action: string, asset: string, whole: string, frac: string | undefined;

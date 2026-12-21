@@ -4,8 +4,6 @@ import {
   convertFiatToCrypto as realConvertFiatToCrypto,
 } from './cryptoPriceService';
 
-
-
 export interface Bank {
   id: number;
   name: string;

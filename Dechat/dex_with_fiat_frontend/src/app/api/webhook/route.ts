@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const secretKey = env.PAYSTACK_SECRET_KEY;
-    
+
     if (!secretKey) {
       telemetry.addLog(
         span.spanId,

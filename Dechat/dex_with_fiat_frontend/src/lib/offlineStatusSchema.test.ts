@@ -17,7 +17,10 @@ describe('offlineStatusToastSchema', () => {
           message: 'msg',
           severity,
         });
-        expect(result.success, `severity '${severity}' should be accepted`).toBe(true);
+        expect(
+          result.success,
+          `severity '${severity}' should be accepted`,
+        ).toBe(true);
       }
     });
 

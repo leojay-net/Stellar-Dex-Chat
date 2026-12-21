@@ -30,7 +30,7 @@ describe('ReceiptQrCode', () => {
   });
 
   it('renders an accessible QR placeholder while the code is generating', async () => {
-    mockToDataURL.mockImplementation(() => new Promise(() => { }));
+    mockToDataURL.mockImplementation(() => new Promise(() => {}));
 
     render(<ReceiptQrCode value="abc" label="Verify transaction" />);
 
