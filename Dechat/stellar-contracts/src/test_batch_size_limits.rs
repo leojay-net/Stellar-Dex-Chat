@@ -24,8 +24,26 @@ use soroban_sdk::{
     testutils::{Address as _, Ledger},
     token, Address, Bytes, Env, Symbol, Vec,
 };
-use soroban_sdk::testutils::cost_estimate::NetworkInvocationResourceLimits;
-use soroban_env_host::InvocationResourceLimits;
+
+/// Stellar Mainnet invocation resource limits, as enforced by default by the
+/// SDK test `Env` (a mirror of soroban-sdk 28's
+/// `NetworkInvocationResourceLimits::mainnet()` snapshot; that concrete type
+/// is not nameable from outside the SDK, so the values are restated here).
+struct MainnetLimits {
+    instructions: i64,
+    mem_bytes: i64,
+    write_entries: u32,
+    ledger_entries: u32,
+    contract_events_size_bytes: u32,
+}
+
+const MAINNET_LIMITS: MainnetLimits = MainnetLimits {
+    instructions: 400_000_000,
+    mem_bytes: 41_943_040,
+    write_entries: 200,
+    ledger_entries: 400,
+    contract_events_size_bytes: 16_384,
+};
 
 fn create_token_contract<'a>(
     env: &Env,
@@ -87,10 +105,7 @@ fn heartbeat_batch_accepts_a_cap_sized_batch() {
         let operator = Address::generate(&env);
         bridge.set_operator(&operator, &true, &(i as u64));
         operators.push_back(operator.clone());
-        items.push_back(HeartbeatItem {
-            operator,
-            nonce: 1,
-        });
+        items.push_back(HeartbeatItem { operator, nonce: 1 });
     }
 
     let result = bridge.heartbeat_batch(&items);
@@ -261,7 +276,7 @@ fn withdraw_fees_batch_rejects_oversized_batches_before_processing() {
 /// instead of only failing once deployed.
 #[test]
 fn batch_entrypoints_at_the_cap_stay_within_mainnet_limits() {
-    let limits: InvocationResourceLimits = NetworkInvocationResourceLimits::mainnet();
+    let limits = MAINNET_LIMITS;
 
     // heartbeat_batch: a full cap of live operators, all succeeding.
     {
@@ -272,10 +287,7 @@ fn batch_entrypoints_at_the_cap_stay_within_mainnet_limits() {
         for i in 0..MAX_BATCH_SIZE {
             let operator = Address::generate(&env);
             bridge.set_operator(&operator, &true, &(i as u64));
-            items.push_back(HeartbeatItem {
-                operator,
-                nonce: 1,
-            });
+            items.push_back(HeartbeatItem { operator, nonce: 1 });
         }
         bridge.heartbeat_batch(&items);
         let res = env.cost_estimate().resources();

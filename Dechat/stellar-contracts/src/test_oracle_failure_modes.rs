@@ -89,7 +89,9 @@ fn create_token<'a>(
     env: &Env,
     admin: &Address,
 ) -> (Address, token::Client<'a>, token::StellarAssetClient<'a>) {
-    let addr = env.register_stellar_asset_contract_v2(admin.clone()).address();
+    let addr = env
+        .register_stellar_asset_contract_v2(admin.clone())
+        .address();
     (
         addr.clone(),
         token::Client::new(env, &addr),
@@ -98,7 +100,9 @@ fn create_token<'a>(
 }
 
 /// Returns (bridge_contract, client, admin, token_addr, token_client, token_sac).
-/// `fiat_limit` is passed through to `init`.
+/// `fiat_limit` configures the per-user 24-hour USD-cent cap set via
+/// `set_fiat_limit`. It is kept separate from the token transfer limit that
+/// `init` requires, which is always set to a permissive 1_000_000_000.
 fn setup_bridge(
     env: &Env,
     fiat_limit: i128,
@@ -117,8 +121,18 @@ fn setup_bridge(
     let bridge = FiatBridgeClient::new(env, &contract_id);
     let mut signers = Vec::new(env);
     signers.push_back(admin.clone());
-    bridge.init(&admin, &token_addr, &fiat_limit, &1, &signers, &1, &0);
-    (contract_id, bridge, admin, token_addr, token_client, token_sac)
+    // `init` requires limit > 0; use a large permissive value.
+    bridge.init(&admin, &token_addr, &1_000_000_000, &1, &signers, &1, &0);
+    // Configure the fiat rolling limit separately (0 means disabled).
+    bridge.set_fiat_limit(&fiat_limit);
+    (
+        contract_id,
+        bridge,
+        admin,
+        token_addr,
+        token_client,
+        token_sac,
+    )
 }
 
 // ── deposit: oracle failure mode tests ───────────────────────────────────────
@@ -147,9 +161,7 @@ fn deposit_fiat_limit_set_but_no_oracle_returns_oracle_not_set() {
     let user = Address::generate(&env);
     token_sac.mint(&user, &10_000);
 
-    let result = bridge.try_deposit(
-        &user, &1_000, &token_addr, &Bytes::new(&env), &0, &0, &None,
-    );
+    let result = bridge.try_deposit(&user, &1_000, &token_addr, &Bytes::new(&env), &0, &0, &None);
     assert_eq!(result, Err(Ok(Error::OracleNotSet)));
 }
 
@@ -166,9 +178,7 @@ fn deposit_oracle_returns_none_gives_oracle_price_invalid() {
     let user = Address::generate(&env);
     token_sac.mint(&user, &10_000);
 
-    let result = bridge.try_deposit(
-        &user, &1_000, &token_addr, &Bytes::new(&env), &0, &0, &None,
-    );
+    let result = bridge.try_deposit(&user, &1_000, &token_addr, &Bytes::new(&env), &0, &0, &None);
     assert_eq!(result, Err(Ok(Error::OraclePriceInvalid)));
 }
 
@@ -185,9 +195,7 @@ fn deposit_oracle_returns_zero_gives_oracle_price_invalid() {
     let user = Address::generate(&env);
     token_sac.mint(&user, &10_000);
 
-    let result = bridge.try_deposit(
-        &user, &1_000, &token_addr, &Bytes::new(&env), &0, &0, &None,
-    );
+    let result = bridge.try_deposit(&user, &1_000, &token_addr, &Bytes::new(&env), &0, &0, &None);
     assert_eq!(result, Err(Ok(Error::OraclePriceInvalid)));
 }
 
@@ -204,9 +212,7 @@ fn deposit_oracle_returns_negative_gives_oracle_price_invalid() {
     let user = Address::generate(&env);
     token_sac.mint(&user, &10_000);
 
-    let result = bridge.try_deposit(
-        &user, &1_000, &token_addr, &Bytes::new(&env), &0, &0, &None,
-    );
+    let result = bridge.try_deposit(&user, &1_000, &token_addr, &Bytes::new(&env), &0, &0, &None);
     assert_eq!(result, Err(Ok(Error::OraclePriceInvalid)));
 }
 
@@ -286,11 +292,15 @@ fn execute_withdrawal_oracle_returns_none_gives_oracle_price_invalid() {
     env.mock_all_auths();
 
     let (_, bridge, _, token_addr, _, token_sac) = setup_bridge(&env, 0);
+
+    // Queue the withdrawal first (no oracle yet, so deposit is not gated).
+    let user = Address::generate(&env);
+    let req_id = queue_withdrawal(&env, &bridge, &user, &token_addr, &token_sac, 500);
+
+    // Now install the bad oracle; it only affects execute_withdrawal.
     let oracle_id = env.register(OracleReturnsNone, ());
     bridge.set_oracle(&oracle_id);
 
-    let user = Address::generate(&env);
-    let req_id = queue_withdrawal(&env, &bridge, &user, &token_addr, &token_sac, 500);
     env.ledger().with_mut(|l| l.sequence_number += 10);
 
     let nonce = bridge.get_withdrawal_execution_nonce(&user);

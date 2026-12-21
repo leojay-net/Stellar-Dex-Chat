@@ -1909,7 +1909,6 @@ name = "stellar-contracts"
 version = "0.1.0"
 dependencies = [
  "proptest",
- "soroban-env-host",
  "soroban-sdk",
 ]
 
