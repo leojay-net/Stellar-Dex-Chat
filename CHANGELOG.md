@@ -979,6 +979,7 @@ Repo Avatar
 - **contract:** Align heartbeat replay nonce tests #1669
 - Address server env and contract tooling issues
 - **frontend:** Add error boundary support to useBeneficiaries and telemetry regression tests
+- Mark cdylib doctests ignore, add multi-token guide, threat model, storage docs
 
 ### Changed
 
@@ -1390,6 +1391,11 @@ Closes #1724, #1725, #1726, #1728
 - **changelog:** Update changelog [skip ci]
 - **readme:** Tidy heading spacing and punctuation
 - **readme:** Link branch protection doc in documentation list
+- **changelog:** Update changelog [skip ci]
+- Fix reclaim_expired_withdrawal rustdoc and reference docs
+- **frontend:** Add unit tests for usePaystackWebhookStatus
+- **frontend:** Add unit tests for offlineStatusSchema
+- **contracts:** Cover oracle failure modes in deposit and execute_withdrawal
 
 ### Deprecated
 
