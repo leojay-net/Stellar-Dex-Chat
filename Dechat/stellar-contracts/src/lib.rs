@@ -29,8 +29,7 @@ const WINDOW_LEDGERS: u32 = 17_280; // ~24 hours
 const CIRCUIT_BREAKER_RESET_LEDGERS: u32 = 34_560; // ~48 hours (2 × WINDOW_LEDGERS)
 const WITHDRAWAL_EXPIRY_WINDOW_LEDGERS: u32 = 17_280; // ~24 hours — reserved for future withdrawal expiry feature
 const MIN_TIMELOCK_DELAY: u32 = 34_560; // 48 hours
-/// Maximum lock period to prevent overflow in unlock_ledger calculation.
-/// Set to 1 year of ledgers (~6.3M at ~5-6 seconds per ledger).
+
 const MAX_LOCK_PERIOD: u32 = 6_307_200;
 /// Number of ledgers a multisig proposal is valid before it expires.
 /// Stellar closes roughly 1 ledger every ~5–6 seconds (≈17 280 ledgers/day).

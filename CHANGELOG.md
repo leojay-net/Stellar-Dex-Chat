@@ -458,6 +458,7 @@ Repo Avatar
 - Contract version/token registry, CSP origins+test, tools docs
 - **frontend:** Respect reduced motion in useFeatureFlag auto-scroll
 - **contract:** Token enumeration, granular pause, old/new setter events, pending withdrawal cap
+- **contract:** Add a public is_paused view
 
 ### Fixed
 
