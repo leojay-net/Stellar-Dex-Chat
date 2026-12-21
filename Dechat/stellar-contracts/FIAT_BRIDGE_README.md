@@ -273,6 +273,94 @@ per-deposit `limit`, per-user `daily_deposit_limit`, and the
 
 ---
 
+## Supporting additional tokens
+
+This section walks an operator through the full workflow for adding a second token to a live deployment.
+
+### Step 1 — Register the token
+
+```bash
+stellar contract invoke \
+  --id $CONTRACT_ID \
+  --source-account $ADMIN_SECRET \
+  -- register_token \
+  --token $TOKEN_B_ADDRESS \
+  --limit 1000000000 \
+  --daily_limit 100000000
+```
+
+- `limit` is the maximum total deposited at any one time for token B (must be `> 0` and within `set_limit_max_cap`).
+- `daily_limit` is the per-user rolling-24-hour cap; pass `0` to disable.
+- The contract emits `TokenRegisteredEvent` on success and returns `TokenAlreadyRegistered` if the token is already in the registry.
+
+### Step 2 — Optionally enable the per-token allowlist
+
+```bash
+# Enable allowlist enforcement for token B
+stellar contract invoke --id $CONTRACT_ID --source-account $ADMIN_SECRET \
+  -- set_token_allowlist_enabled --token $TOKEN_B_ADDRESS --enabled true
+
+# Permit a specific depositor
+stellar contract invoke --id $CONTRACT_ID --source-account $ADMIN_SECRET \
+  -- add_token_allowlist --token $TOKEN_B_ADDRESS --address $USER_ADDRESS
+```
+
+### Step 3 — Adjust limits after deployment
+
+```bash
+# Update the deposit cap
+stellar contract invoke --id $CONTRACT_ID --source-account $ADMIN_SECRET \
+  -- set_limit --token $TOKEN_B_ADDRESS --limit 2000000000
+
+# Update the daily per-user limit
+stellar contract invoke --id $CONTRACT_ID --source-account $ADMIN_SECRET \
+  -- set_daily_deposit_limit --token $TOKEN_B_ADDRESS --limit_per_day 200000000
+```
+
+### Views that take a token argument (per-token)
+
+| Function | Description |
+|---|---|
+| `get_token_config(token)` | Full `TokenConfig` for the given token |
+| `get_user_available_balance(user, token)` | User's current available balance for that token |
+| `get_accrued_fees(token)` | Accrued protocol fees for that token |
+| `deposit(from, amount, token, …)` | Deposit using any registered token |
+| `withdraw(to, amount, token)` | Withdraw using any registered token |
+| `get_daily_deposit_record(user)` | Per-user daily volume (token-scoped internally) |
+
+### Views that report the **primary token only**
+
+The following views are **primary-token only** — they read from the `Token` key, not from an arbitrary `TokenRegistry` entry. Pass the primary token address explicitly when you need the same data for a secondary token.
+
+| Function | Returns for |
+|---|---|
+| `get_limit()` | Primary token |
+| `get_total_deposited()` | Primary token |
+| `get_total_withdrawn()` | Primary token |
+| `get_total_liabilities()` | Primary token |
+| `get_config_snapshot()` | Primary token |
+
+### Fee withdrawal per token
+
+Fees accrue in `DataKey::FeeVault(token_address)`, one accumulator per token. To withdraw:
+
+```bash
+# Single token
+stellar contract invoke --id $CONTRACT_ID --source-account $ADMIN_SECRET \
+  -- withdraw_fees --to $FEE_RECIPIENT --token $TOKEN_B_ADDRESS
+
+# Batch (all tokens in one call)
+stellar contract invoke --id $CONTRACT_ID --source-account $ADMIN_SECRET \
+  -- withdraw_fees_batch --to $FEE_RECIPIENT \
+  --tokens '["'$TOKEN_A_ADDRESS'","'$TOKEN_B_ADDRESS'"]'
+```
+
+### Rescue protection
+
+`rescue_token` is intended only for tokens accidentally sent to the contract address. It **always fails** (`RescueForbidden`) when called with any token that is in the registry, whether primary or secondary. This guarantees that an operator cannot sweep deposited user funds by calling `rescue_token` on a registered asset.
+
+---
+
 # FiatBridge Contract — Integrator Reference
 
 ## Receipt IDs
