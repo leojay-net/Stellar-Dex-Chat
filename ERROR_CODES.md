@@ -35,6 +35,7 @@ This document defines the stable error codes emitted by the Fiat Bridge contract
 | **601-699** | **Governance & Timelock**       |                                                                       |
 | 601         | `ActionNotQueued`               | The specified admin action ID does not exist.                         |
 | 602         | `ActionNotReady`                | The admin action is still within its timelock period, or `queue_admin_action` was called with `delay < MIN_TIMELOCK_DELAY` (34,560 ledgers ≈ 48 h). |
+| 610         | `UnknownAdminAction`            | The queued admin action has an unknown operation name.                 |
 | **701-799** | **External Services**           |                                                                       |
 | 701         | `OracleNotSet`                  | No price oracle has been configured.                                  |
 | 702         | `OraclePriceInvalid`            | The oracle returned an invalid or zero price.                         |

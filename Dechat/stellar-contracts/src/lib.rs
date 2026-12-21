@@ -140,6 +140,7 @@ pub enum Error {
     /// strictly less than the currently stored contract version, preventing
     /// accidental rollbacks to an older schema.
     DowngradeNotAllowed = 608,
+    UnknownAdminAction = 610,
 
     // --- 700 series: External Services ---
     OracleNotSet = 701,
@@ -6216,6 +6217,100 @@ impl FiatBridge {
             }
             .publish(env);
             Ok(())
+        } else if *op_name == Symbol::new(env, "set_min_deposit") {
+            env.storage().instance().extend_ttl(MIN_TTL, MAX_TTL);
+            let min = Self::bytes_to_i128(env, &op.payload)?;
+            if min < 1 {
+                return Err(Error::BelowMinimum);
+            }
+            let old: i128 = env
+                .storage()
+                .instance()
+                .get(&DataKey::MinDeposit)
+                .unwrap_or(1);
+            env.storage().instance().set(&DataKey::MinDeposit, &min);
+            SetMinDepositEvent {
+                version: EVENT_VERSION,
+                old,
+                new: min,
+            }
+            .publish(env);
+            Ok(())
+        } else if *op_name == Symbol::new(env, "set_daily_deposit_limit") {
+            env.storage().instance().extend_ttl(MIN_TTL, MAX_TTL);
+            let (token, limit_per_day) =
+                <(Address, i128)>::from_xdr(env, &op.payload).map_err(|_| Error::InternalError)?;
+            let mut config: TokenConfig = env
+                .storage()
+                .persistent()
+                .get(&DataKey::TokenRegistry(token.clone()))
+                .ok_or(Error::TokenNotWhitelisted)?;
+            if limit_per_day > config.limit {
+                return Err(Error::ExceedsLimit);
+            }
+            let old = config.daily_deposit_limit;
+            config.daily_deposit_limit = limit_per_day;
+            env.storage()
+                .persistent()
+                .set(&DataKey::TokenRegistry(token.clone()), &config);
+            Self::emit_setting(env, "daily_deposit", Some(token), old, limit_per_day);
+            Ok(())
+        } else if *op_name == Symbol::new(env, "set_withdrawal_expiry") {
+            let ledgers = Self::bytes_to_u32(env, &op.payload)?;
+            let old: u32 = env
+                .storage()
+                .instance()
+                .get(&DataKey::WithdrawalExpiryWindow)
+                .unwrap_or(0);
+            env.storage()
+                .instance()
+                .set(&DataKey::WithdrawalExpiryWindow, &ledgers);
+            Self::emit_setting(env, "wd_expiry", None, old as i128, ledgers as i128);
+            Ok(())
+        } else if *op_name == Symbol::new(env, "set_fee_recipient") {
+            let recipient =
+                Address::from_xdr(env, &op.payload).map_err(|_| Error::InternalError)?;
+            if recipient == env.current_contract_address() {
+                return Err(Error::InvalidRecipient);
+            }
+            let old_recipient = env.storage().instance().get(&DataKey::FeeRecipient);
+            env.storage()
+                .instance()
+                .set(&DataKey::FeeRecipient, &recipient);
+            FeeRecipientSetEvent {
+                version: EVENT_VERSION,
+                old_recipient,
+                new_recipient: Some(recipient),
+            }
+            .publish(env);
+            Ok(())
+        } else if *op_name == Symbol::new(env, "set_circuit_breaker_threshold") {
+            let threshold = Self::bytes_to_i128(env, &op.payload)?;
+            let old: i128 = env
+                .storage()
+                .instance()
+                .get(&DataKey::CircuitBreakerThreshold)
+                .unwrap_or(0);
+            env.storage()
+                .instance()
+                .set(&DataKey::CircuitBreakerThreshold, &threshold);
+            Self::emit_setting(env, "cb_threshold", None, old, threshold);
+            Ok(())
+        } else if *op_name == Symbol::new(env, "set_upgrade_delay") {
+            let ledgers = Self::bytes_to_u32(env, &op.payload)?;
+            if ledgers < MIN_UPGRADE_DELAY {
+                return Err(Error::UpgradeDelayTooShort);
+            }
+            let old: u32 = env
+                .storage()
+                .instance()
+                .get(&DataKey::UpgradeDelay)
+                .unwrap_or(MIN_UPGRADE_DELAY);
+            env.storage()
+                .instance()
+                .set(&DataKey::UpgradeDelay, &ledgers);
+            Self::emit_setting(env, "upgrade_delay", None, old as i128, ledgers as i128);
+            Ok(())
         } else if *op_name == Symbol::new(env, "pause") {
             env.storage().instance().set(&DataKey::Paused, &true);
             Ok(())
@@ -6270,7 +6365,7 @@ impl FiatBridge {
 
             Ok(())
         } else {
-            Err(Error::InternalError)
+            Err(Error::UnknownAdminAction)
         }
     }
 
@@ -7451,6 +7546,9 @@ mod test_prune_inactive_operators_event;
 
 #[cfg(test)]
 mod test_issue_1647;
+
+#[cfg(test)]
+mod test_issue_1389;
 
 #[cfg(test)]
 mod test_heartbeat_replay;

@@ -51,6 +51,7 @@ Generated from the `Error` enum in `Dechat/stellar-contracts/src/lib.rs`.
 | 606 | `UpgradeProposalMissing` | Governance & Timelock | No upgrade proposal pending |
 | 607 | `UpgradeDelayTooShort` | Governance & Timelock | Upgrade delay is below MIN_UPGRADE_DELAY |
 | 608 | `DowngradeNotAllowed` | Governance & Timelock | Proposed `new_version` is less than current stored contract version |
+| 610 | `UnknownAdminAction` | Governance & Timelock | Queued admin action has an unknown operation name |
 | 701 | `OracleNotSet` | External Services | Oracle not configured |
 | 702 | `OraclePriceInvalid` | External Services | Oracle returned invalid price |
 | 704 | `SlippageTooHigh` | External Services | Slippage exceeds `min(max_slippage, SlippageThreshold)` (or `max_slippage` when no threshold is set) |
