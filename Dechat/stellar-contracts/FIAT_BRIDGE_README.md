@@ -23,6 +23,9 @@ flowchart TD
         W3 -->|"execute_withdrawal(id, partial?)"| W4{ledger ≥\nunlock_ledger?}
         W4 -->|No| W5[❌ WithdrawalLocked]
         W4 -->|Yes| W6[Transfer tokens → recipient]
+        W3 -->|"reclaim_expired_withdrawal(id)"| WE1{ledger >\nunlock_ledger +\nexpiry_window?}
+        WE1 -->|No| WE2[❌ WithdrawalLocked]
+        WE1 -->|Yes| WE3[Remove request; credit amount\nto UserAvailableBalance — no transfer]
     end
 
     subgraph ADMIN["Admin Path"]
@@ -217,6 +220,7 @@ A GitHub Actions step validates that the error table stays in sync with the cont
 | `request_withdrawal(to, amount, token)` | admin | Queue a time-locked withdrawal |
 | `execute_withdrawal(id, partial?)` | — | Execute a queued withdrawal after unlock |
 | `cancel_withdrawal(id)` | admin | Cancel a queued withdrawal |
+| `reclaim_expired_withdrawal(id)` | admin | Remove an expired queued withdrawal and credit the amount back to the user's available balance — no token transfer occurs |
 | `set_limit(token, limit)` | admin | Update per-token deposit limit |
 | `set_limit_max_cap(max_cap)` | admin | Set the global ceiling for future per-token liability limits |
 | `get_set_limit_max_cap()` | — | Read the current global per-token limit ceiling |
