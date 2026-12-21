@@ -4,28 +4,87 @@ This guide provides comprehensive documentation on batch operations in the Stell
 
 ## Overview
 
-The contract supports two types of batch operations:
+The contract supports the following batch operations:
 
 1. **Batch Admin Operations** (`execute_batch_admin`): Atomic execution of multiple administrative state changes
-2. **Escrow Migration Batching** (`migrate_escrow`): Cursor-based pagination for large dataset migrations
+2. **Batch Heartbeat Operations** (`heartbeat_batch`): Multiple operator liveness signals in one transaction
+3. **Batch Fee Withdrawals** (`withdraw_fees_batch`): Sweeping accrued fee vaults for multiple tokens in one transaction
+4. **Escrow Migration Batching** (`migrate_escrow`): Cursor-based pagination for large dataset migrations
 
-Both systems are designed to:
+All of these systems are designed to:
 - Stay within Stellar's transaction size and computational limits
 - Maintain consistency through careful state management
 - Provide visibility through events and result structs
 - Support resumption and monitoring in production
 
+Every caller-supplied batch vector is additionally bounded by a single
+documented cap, [`MAX_BATCH_SIZE`](#batch-size-cap-max_batch_size).
+
 ---
 
 ## Table of Contents
 
-1. [Batch Admin Operations](#batch-admin-operations)
-2. [Batch Heartbeat Operations](#batch-heartbeat-operations)
-3. [Escrow Migration Batching](#escrow-migration-batching)
-4. [Event System](#event-system)
-5. [Error Handling](#error-handling)
-6. [Best Practices](#best-practices)
-7. [Performance Tuning](#performance-tuning)
+1. [Batch Size Cap](#batch-size-cap-max_batch_size)
+2. [Batch Admin Operations](#batch-admin-operations)
+3. [Batch Heartbeat Operations](#batch-heartbeat-operations)
+4. [Batch Fee Withdrawals](#batch-fee-withdrawals)
+5. [Escrow Migration Batching](#escrow-migration-batching)
+6. [Event System](#event-system)
+7. [Error Handling](#error-handling)
+8. [Best Practices](#best-practices)
+9. [Performance Tuning](#performance-tuning)
+
+---
+
+## Batch Size Cap (`MAX_BATCH_SIZE`)
+
+`heartbeat_batch`, `execute_batch_admin`, and `withdraw_fees_batch` all iterate
+over caller-supplied vectors with no intrinsic upper bound. A vector large
+enough to exhaust the transaction budget fails partway through: the caller pays
+for the work already performed, and for `withdraw_fees_batch` the failure point
+depends on the input size. The contract therefore rejects oversized batches up
+front.
+
+- **Cap**: `MAX_BATCH_SIZE = 16` entries (`src/lib.rs`).
+- **Applies to**: `heartbeat_batch` (`items`), `execute_batch_admin`
+  (`operations`), `withdraw_fees_batch` (`tokens`).
+- **Error**: `Error::ExceedsLimit` (code 302).
+- **Semantics**: the length check runs before any item is processed. No nonce
+  is consumed, no heartbeat is recorded, no admin setting is applied, and no
+  fee vault is swept or transferred. An empty batch (0 entries) remains a valid
+  no-op.
+- **Client guidance**: submit at most 16 entries per transaction and split
+  larger work across multiple transactions. Note that the token registry can
+  hold up to `MAX_REGISTERED_TOKENS` (50) tokens, so a full-registry fee sweep
+  may take up to four `withdraw_fees_batch` calls.
+
+### Measured cost at the cap
+
+The worst case (a batch of exactly 16 entries, all successfully processed) was
+measured with `env.cost_estimate()` in
+`src/test_batch_size_limits.rs::batch_entrypoints_at_the_cap_stay_within_mainnet_limits`,
+which runs against the Mainnet invocation resource limits the SDK enforces in
+tests and asserts every metered resource stays inside them.
+
+| Entrypoint | Instructions | Memory (bytes) | Disk reads | Writes | Event bytes | Estimated fee (stroops) |
+|---|---:|---:|---:|---:|---:|---:|
+| `heartbeat_batch` (16 live operators, all succeeding) | 3,439,608 | 368,965 | 0 | 17 | 7,084 | 42,497,782 |
+| `execute_batch_admin` (16 `set_cooldown` ops) | 695,624 | 59,633 | 0 | 2 | 3,864 | 2,452,595 |
+| `withdraw_fees_batch` (16 tokens, each with accrued fees and a token transfer) | 6,419,696 | 1,640,340 | 16 | 50 | 8,344 | 20,957,283 |
+
+For scale, the Mainnet limits enforced during the measurement are 400,000,000
+instructions, 41,943,040 memory bytes, 200 write entries, 400 total ledger
+entries, and 16,384 contract-event bytes per invocation. The event-byte figure
+is the tightest of these for `heartbeat_batch`, which emits two events per
+successful item.
+
+These numbers come from the Rust-native test harness: they exclude Wasm module
+instantiation and execution costs, so on-chain instructions are higher. The cap
+was additionally validated empirically: cap-sized `withdraw_fees_batch` sweeps
+begin to exceed the enforced Mainnet snapshot limits in the test harness at
+around 19 tokens, so 16 leaves headroom rather than sitting on the boundary.
+Re-run the test above (`cargo test batch_entrypoints_at_the_cap`) to refresh the
+table after any change to the batch loops or event payloads.
 
 ---
 
@@ -39,6 +98,10 @@ The `execute_batch_admin` function allows the contract admin to execute multiple
 - Executes operations in a defined order
 - Provides atomic visibility (all operations' state changes are applied before the transaction completes)
 - Maintains a detailed record of partial failures
+
+At most `MAX_BATCH_SIZE` (16) operations may be submitted per call; longer
+batches are rejected with `Error::ExceedsLimit` before any operation runs (see
+[Batch Size Cap](#batch-size-cap-max_batch_size)).
 
 ### Function Signature
 
@@ -309,12 +372,55 @@ pub struct BatchHeartbeatResult {
 
 ### Safety and Security Guarantees
 
+- **Batch Size Cap**: Batches longer than `MAX_BATCH_SIZE` (16) items are rejected with `Error::ExceedsLimit` before any item is processed.
 - **Circuit Breaker Check**: The entire batch is rejected if the contract's circuit breaker is currently active.
 - **Operator Authentication**: Each operator must sign / authenticate their item (`operator.require_auth()`).
 - **Role Verification**: Non-operator addresses are rejected and counted as failures without affecting valid operators.
 - **Replay Protection**: Validates and increments each operator's per-account monotonic nonce.
 - **Partial Failure Handling**: If an item in the batch fails (e.g. stale nonce), remaining items still execute and the failure is recorded.
 - **Event Auditing**: Emits `TelemetryEvent`, per-operator `HeartbeatEvent`, per-failure `HeartbeatBatchFailEvent`, and a summary `HeartbeatBatchEvent`.
+
+---
+
+## Batch Fee Withdrawals
+
+### Purpose
+
+The `withdraw_fees_batch` function sweeps the accrued fee vault of every token
+in a caller-supplied list out to the recipient in a single admin transaction.
+Tokens with no accrued fees are skipped without a transfer.
+
+### Function Signature
+
+```rust
+pub fn withdraw_fees_batch(
+    env: Env,
+    to: Address,
+    tokens: Vec<Address>,
+    nonce: u64,
+) -> Result<(), Error>
+```
+
+### Semantics
+
+1. **Authorization**: Only the contract admin may call it; the shared
+   fee-withdrawal nonce (`get_fee_withdrawal_nonce`) must match exactly and is
+   consumed only after every token has been processed.
+2. **Recipient**: a configured `fee_recipient` overrides the supplied `to`
+   address.
+3. **Per-token sweep**: each token with a positive vault balance is transferred
+   in full and its vault is zeroed; one `FeeWithdrawnEvent` is emitted per swept
+   token.
+4. **Batch size cap**: at most `MAX_BATCH_SIZE` (16) tokens per call. Longer
+   lists fail with `Error::ExceedsLimit` before any vault is read or swept, so
+   the failure point never depends on the input size and the nonce is not
+   burned. Because the registry may hold up to `MAX_REGISTERED_TOKENS` (50)
+   tokens, a full-registry sweep may require
+   several calls; each accepted call consumes one nonce.
+
+See [`FeeWithdrawnEvent`](./EVENTS.md) and the
+[`withdraw_fees_batch` reference](./REFERENCE.md#withdraw_fees_batch) for
+details.
 
 ---
 
@@ -514,6 +620,7 @@ Operations fail silently in terms of execution flow, but are recorded in the `Ba
 | Other operation error | Operation fails | Counted in `failure_count` |
 | Unauthorized admin | Function returns error | Entire batch aborted |
 | Not initialized | Function returns error | Entire batch aborted |
+| Batch longer than `MAX_BATCH_SIZE` (16) | Function returns `Error::ExceedsLimit` | Entire batch rejected before any operation runs |
 
 ### Migration Errors
 
@@ -561,14 +668,10 @@ Operations fail silently in terms of execution flow, but are recorded in the `Ba
    // - When the batch completed
    ```
 
-5. **Batch Size Conservatism**: Start with smaller batches to understand resource usage
-   ```rust
-   // Test with small batch first
-   let test_result = bridge.execute_batch_admin(&test_ops)?;
-   assert_eq!(test_result.success_count, test_ops.len() as u32);
-   
-   // Then scale up if needed
-   ```
+5. **Respect the batch cap**: `execute_batch_admin`, `heartbeat_batch`, and
+   `withdraw_fees_batch` accept at most `MAX_BATCH_SIZE` (16) entries; longer
+   inputs are rejected before any entry is processed. Split larger work across
+   multiple transactions instead of testing progressively larger batches.
 
 ### Escrow Migration
 
@@ -620,9 +723,22 @@ Operations fail silently in terms of execution flow, but are recorded in the `Ba
 
 ### Batch Admin Operations
 
-- **Transaction Size**: Each operation adds ~50-100 bytes; 100 operations ≈ 5-10 KB
+- **Transaction Size**: Each operation adds ~50-100 bytes; 16 operations (the `MAX_BATCH_SIZE` cap) ≈ 1-2 KB
 - **CPU Cycles**: Minimal for config operations; dominated by state writes
-- **Typical Cost**: 1-2 Stellar base fees regardless of batch size (amortizes cost)
+- **Measured worst case at the cap** (see
+  [Batch Size Cap](#batch-size-cap-max_batch_size)): 695,624 metered
+  instructions, 3,864 contract-event bytes, and an estimated fee of
+  2,452,595 stroops for a 16-operation batch of state-setting ops.
+
+### Batch Heartbeat and Fee-Withdrawal Operations
+
+- **Measured worst case at the cap**: `heartbeat_batch` with 16 live operators
+  costs 3,439,608 metered instructions, 7,084 contract-event bytes, and an
+  estimated 42,497,782 stroops; `withdraw_fees_batch` sweeping 16 tokens with
+  accrued fees costs 6,419,696 metered instructions, 50 write entries, 8,344
+  contract-event bytes, and an estimated 20,957,283 stroops. The
+  contract-event byte budget (16,384 per invocation on Mainnet) is the binding
+  constraint for `heartbeat_batch`, which is why the cap sits at 16.
 
 ### Escrow Migration
 

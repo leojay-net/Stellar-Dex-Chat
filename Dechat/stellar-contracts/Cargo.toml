@@ -12,6 +12,9 @@ soroban-sdk = "28.0.0"
 
 [dev-dependencies]
 soroban-sdk = { version = "28.0.0", features = ["testutils"] }
+# Only used by tests to name `InvocationResourceLimits` when comparing
+# metered batch costs against `NetworkInvocationResourceLimits::mainnet()`.
+soroban-env-host = "28.0.2"
 proptest = "1"
 
 [features]
