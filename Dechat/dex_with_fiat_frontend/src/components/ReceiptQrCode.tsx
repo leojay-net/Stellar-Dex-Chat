@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
 import QRCode from 'qrcode';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 
@@ -55,12 +56,13 @@ export default function ReceiptQrCode({ value, label }: ReceiptQrCodeProps) {
           {prefersReducedMotion ? 'Generating QR code…' : 'Generating QR code…'}
         </div>
       ) : dataUrl ? (
-        <img
+        <Image
           src={dataUrl}
           alt={label ?? 'Transaction verification QR code'}
           className="receipt-qr-code h-32 w-32"
           width={128}
           height={128}
+          unoptimized
         />
       ) : null}
       <span className="receipt-qr-label text-[9px] text-gray-500 uppercase tracking-wide">

@@ -3,8 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import ReceiptQrCode from '../ReceiptQrCode';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let mockToDataURL: any;
+let mockToDataURL: ReturnType<typeof vi.fn>;
 
 vi.mock('qrcode', () => ({
   default: {
@@ -31,7 +30,7 @@ describe('ReceiptQrCode', () => {
   });
 
   it('renders an accessible QR placeholder while the code is generating', async () => {
-    mockToDataURL.mockImplementation(() => new Promise(() => {}));
+    mockToDataURL.mockImplementation(() => new Promise(() => { }));
 
     render(<ReceiptQrCode value="abc" label="Verify transaction" />);
 

@@ -787,7 +787,7 @@ describe('useBeneficiaries', () => {
     it('throws to an enclosing ErrorBoundary when throwOnError is true and recovers on retry', async () => {
       const consoleErrorSpy = vi
         .spyOn(console, 'error')
-        .mockImplementation(() => {});
+        .mockImplementation(() => { });
 
       const mockBeneficiaries = [
         {
@@ -824,15 +824,18 @@ describe('useBeneficiaries', () => {
       }
 
       render(
-        createElement(ErrorBoundary, {
-          title: 'Beneficiaries Error',
-          message: 'Unable to load beneficiaries.',
-          retryLabel: 'Retry',
-          onRetry: () => {
-            shouldFail = false;
+        createElement(
+          ErrorBoundary,
+          {
+            title: 'Beneficiaries Error',
+            message: 'Unable to load beneficiaries.',
+            retryLabel: 'Retry',
+            onRetry: () => {
+              shouldFail = false;
+            },
           },
-          children: createElement(BeneficiariesConsumer),
-        }),
+          createElement(BeneficiariesConsumer),
+        ),
       );
 
       await waitFor(() => {

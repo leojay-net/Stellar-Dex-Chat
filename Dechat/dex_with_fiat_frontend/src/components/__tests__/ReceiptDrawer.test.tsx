@@ -35,6 +35,7 @@ vi.mock('../components/ui/skeleton/SkeletonReceipt', () => ({
 
 vi.mock('../ReceiptQrCode', () => ({
   default: ({ value }: { value: string }) => (
+    // eslint-disable-next-line @next/next/no-img-element
     <img data-testid="receipt-qr-code" alt="QR" src={`qr:${value}`} />
   ),
 }));
@@ -131,7 +132,7 @@ describe('ReceiptDrawer print styles', () => {
 
   it('print button calls window.print when receipts exist', async () => {
     vi.useFakeTimers();
-    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => { });
     const { getByRole } = render(
       <ReceiptDrawer {...defaultProps} transactions={[sampleTransaction]} />,
     );

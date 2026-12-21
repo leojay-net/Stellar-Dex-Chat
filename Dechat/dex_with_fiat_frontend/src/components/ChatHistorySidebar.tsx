@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useChatHistory } from '@/hooks/useChatHistory';
 import { useTxHistory } from '@/hooks/useTxHistory';
 import { useStellarWallet } from '@/contexts/StellarWalletContext';
@@ -79,11 +79,10 @@ function SessionRow({
   return (
     <div
       data-active={isActive ? 'true' : 'false'}
-      className={`group relative p-3 mb-2 rounded-lg cursor-pointer transition-all duration-200 border ${
-        isActive
-          ? 'bg-[var(--color-primary-soft)] border-[var(--color-primary)] shadow-md'
-          : 'border-transparent hover:border-[var(--color-border)] hover:bg-[var(--color-surface-muted)]'
-      }`}
+      className={`group relative p-3 mb-2 rounded-lg cursor-pointer transition-all duration-200 border ${isActive
+        ? 'bg-[var(--color-primary-soft)] border-[var(--color-primary)] shadow-md'
+        : 'border-transparent hover:border-[var(--color-border)] hover:bg-[var(--color-surface-muted)]'
+        }`}
       onClick={() => onLoad(session.id)}
     >
       <div className="flex min-w-0 items-start justify-between">
@@ -123,19 +122,17 @@ function SessionRow({
           >
             {session.pinned ? (
               <PinOff
-                className={`w-3 h-3${
-                  recentlyToggledPinId === session.id
-                    ? ' animate-bounce-once'
-                    : ''
-                }`}
+                className={`w-3 h-3${recentlyToggledPinId === session.id
+                  ? ' animate-bounce-once'
+                  : ''
+                  }`}
               />
             ) : (
               <Pin
-                className={`w-3 h-3${
-                  recentlyToggledPinId === session.id
-                    ? ' animate-bounce-once'
-                    : ''
-                }`}
+                className={`w-3 h-3${recentlyToggledPinId === session.id
+                  ? ' animate-bounce-once'
+                  : ''
+                  }`}
               />
             )}
           </button>
@@ -285,7 +282,10 @@ export default function ChatHistorySidebar({
     };
   }, []);
 
-  const allSessions = [...pinnedSessions, ...unpinnedSessions];
+  const allSessions = useMemo(
+    () => [...pinnedSessions, ...unpinnedSessions],
+    [pinnedSessions, unpinnedSessions],
+  );
   // Filter out the session that is pending deletion so it disappears immediately
   const visibleSessions = pendingDeleteId
     ? allSessions.filter((s) => s.id !== pendingDeleteId)
@@ -309,7 +309,7 @@ export default function ChatHistorySidebar({
     e.dataTransfer.effectAllowed = 'move';
     try {
       e.dataTransfer.setData('text/plain', id);
-    } catch {}
+    } catch { }
   }, []);
 
   const onDragOver = useCallback((e: React.DragEvent, id: string) => {
@@ -643,9 +643,8 @@ export default function ChatHistorySidebar({
       retryLabel="Reload sidebar"
     >
       <div
-        className={`theme-surface theme-border h-full min-w-0 overflow-x-hidden flex flex-col transition-all duration-300 border-r ${
-          isCollapsed ? 'w-20' : 'w-full'
-        } transition-colors duration-300`}
+        className={`theme-surface theme-border h-full min-w-0 overflow-x-hidden flex flex-col transition-all duration-300 border-r ${isCollapsed ? 'w-20' : 'w-full'
+          } transition-colors duration-300`}
       >
         <p
           data-testid="chat-history-live-region"
@@ -657,14 +656,12 @@ export default function ChatHistorySidebar({
           {liveAnnouncement}
         </p>
         <div
-          className={`theme-border border-b transition-colors duration-300 ${
-            isCollapsed ? 'p-4 flex flex-col items-center' : 'p-4'
-          }`}
+          className={`theme-border border-b transition-colors duration-300 ${isCollapsed ? 'p-4 flex flex-col items-center' : 'p-4'
+            }`}
         >
           <div
-            className={`flex items-center justify-between mb-4 w-full ${
-              isCollapsed ? 'flex-col gap-4' : ''
-            }`}
+            className={`flex items-center justify-between mb-4 w-full ${isCollapsed ? 'flex-col gap-4' : ''
+              }`}
           >
             {!isCollapsed && (
               <h2 className="theme-text-primary text-lg font-semibold">
@@ -672,9 +669,8 @@ export default function ChatHistorySidebar({
               </h2>
             )}
             <div
-              className={`flex items-center gap-1 ${
-                isCollapsed ? 'flex-col' : ''
-              }`}
+              className={`flex items-center gap-1 ${isCollapsed ? 'flex-col' : ''
+                }`}
             >
               <button
                 onClick={handleClearAll}
@@ -1032,7 +1028,7 @@ export default function ChatHistorySidebar({
                       entry.status !== 'cancelled' &&
                       entry.reference &&
                       Date.now() - new Date(entry.createdAt).getTime() <
-                        2 * 60 * 1000 && (
+                      2 * 60 * 1000 && (
                         <button
                           type="button"
                           onClick={() =>
