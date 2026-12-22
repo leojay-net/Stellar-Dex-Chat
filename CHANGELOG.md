@@ -1406,6 +1406,8 @@ Closes #1724, #1725, #1726, #1728
 - **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
+- **changelog:** Update changelog [skip ci]
+- **frontend:** Add tests for GET /api/transfer-status/[reference]
 
 ### Deprecated
 
