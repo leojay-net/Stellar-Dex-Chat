@@ -459,6 +459,7 @@ Repo Avatar
 - **frontend:** Respect reduced motion in useFeatureFlag auto-scroll
 - **contract:** Token enumeration, granular pause, old/new setter events, pending withdrawal cap
 - **contract:** Add a public is_paused view
+- **contracts:** Cap the length of batch entrypoints to stay within resource limits
 
 ### Fixed
 
@@ -982,6 +983,8 @@ Repo Avatar
 - **frontend:** Add error boundary support to useBeneficiaries and telemetry regression tests
 - Mark cdylib doctests ignore, add multi-token guide, threat model, storage docs
 - **contracts:** Timelock remaining admin setters
+- **ci:** Resolve all three CI failures blocking batch-cap PR
+- **ci:** Resolve all frontend lint errors, warnings, and cargo-deny advisory
 
 ### Changed
 
@@ -1408,6 +1411,7 @@ Closes #1724, #1725, #1726, #1728
 - **changelog:** Update changelog [skip ci]
 - **changelog:** Update changelog [skip ci]
 - **frontend:** Add tests for GET /api/transfer-status/[reference]
+- **changelog:** Update changelog [skip ci]
 
 ### Deprecated
 
