@@ -3,5 +3,17 @@
   "entry": [
     "src/app/**/{default,error,forbidden,global-error,layout,loading,not-found,page,route,template,unauthorized}.{js,jsx,ts,tsx}"
   ],
-  "ignoreDependencies": ["eslint", "eslint-config-next"]
+  "ignoreDependencies": [
+    "eslint",
+    "eslint-config-next",
+    "@testing-library/dom",
+    "@testing-library/react",
+    "@testing-library/user-event",
+    "happy-dom",
+    "jsdom"
+  ],
+  "ignoreBinaries": ["knip", "vitest"],
+  "vitest": {
+    "config": ["vitest.config.ts"]
+  }
 }

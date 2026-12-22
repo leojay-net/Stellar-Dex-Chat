@@ -6,21 +6,6 @@ import { applyRateLimit, getClientIp } from '@/lib/rateLimit';
 import { setTransferStatus } from '@/lib/transferStore';
 import { initiateTransferSchema } from '@/lib/apiSchemas';
 
-
-
-function transferRequest(
-  body: string,
-  idempotencyKey: string | null = crypto.randomUUID(),
-) {
-  const headers = new Headers({ 'Content-Type': 'application/json' });
-  if (idempotencyKey) headers.set('X-Idempotency-Key', idempotencyKey);
-
-  return new Request('http://localhost/api/initiate-transfer', {
-    method: 'POST',
-    headers,
-    body,
-  });
-}
 const RATE_LIMIT = { maxRequests: 3, windowMs: 60_000 };
 
 const idempotencyCache = new Map<

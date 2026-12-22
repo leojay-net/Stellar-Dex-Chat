@@ -6,12 +6,10 @@ import { setAdminSession } from '../../_utils/requireAdminAuth';
 
 export const dynamic = 'force-dynamic';
 
-const NONCE_TTL_MS = 5 * 60 * 1000; 
-const ADMIN_SESSION_TTL_MS = 30 * 60 * 1000; 
-
+const NONCE_TTL_MS = 5 * 60 * 1000;
+const ADMIN_SESSION_TTL_MS = 30 * 60 * 1000;
 
 const nonces = new Map<string, { expires: number }>();
-
 
 if (typeof global.nonceCleanupInterval === 'undefined') {
   global.nonceCleanupInterval = setInterval(() => {
@@ -25,7 +23,6 @@ if (typeof global.nonceCleanupInterval === 'undefined') {
 }
 
 export async function GET() {
-  
   const nonceBytes = new Uint8Array(32);
   crypto.getRandomValues(nonceBytes);
   const nonce = Buffer.from(nonceBytes).toString('base64');
@@ -47,7 +44,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    
     const nonceData = nonces.get(nonce);
     if (!nonceData) {
       return NextResponse.json(
@@ -61,7 +57,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Nonce expired' }, { status: 400 });
     }
 
-   
     const isValid = await verifySignedTransaction(signature, nonce, address);
     if (!isValid) {
       return NextResponse.json(
@@ -70,7 +65,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    
     const adminAddress = await getAdmin();
     if (address !== adminAddress) {
       return NextResponse.json(
@@ -83,7 +77,6 @@ export async function POST(request: NextRequest) {
     const cookieStore = await cookies();
     const sessionToken = crypto.randomUUID();
 
-    
     setAdminSession(sessionToken, address, ADMIN_SESSION_TTL_MS);
 
     // Set httpOnly cookie

@@ -23,6 +23,7 @@ type MessageHandler = (event: MessageEvent) => void;
 type ErrorHandler = () => void;
 
 interface FakeEventSource {
+  url: string;
   onmessage: MessageHandler | null;
   onerror: ErrorHandler | null;
   close: ReturnType<typeof vi.fn>;
@@ -85,7 +86,10 @@ describe('usePaystackWebhookStatus', () => {
       renderHook(() => usePaystackWebhookStatus());
       fakeEventSource.emit(makePayload('success'));
       expect(addToast).toHaveBeenCalledWith(
-        expect.objectContaining({ severity: 'success', message: 'Payment confirmed!' }),
+        expect.objectContaining({
+          severity: 'success',
+          message: 'Payment confirmed!',
+        }),
       );
     });
 

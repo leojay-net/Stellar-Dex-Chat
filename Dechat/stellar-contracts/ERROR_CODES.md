@@ -20,7 +20,7 @@ Generated from the `Error` enum in `Dechat/stellar-contracts/src/lib.rs`.
 | 206 | `OperatorCapReached` | Authorization | Maximum operator limit reached |
 | 207 | `SameAdmin` | Authorization | New admin is the same as current admin |
 | 301 | `ZeroAmount` | Constraints | Amount is zero or negative |
-| 302 | `ExceedsLimit` | Constraints | Amount exceeds per-token limit |
+| 302 | `ExceedsLimit` | Constraints | Amount exceeds per-token limit, or a batch entrypoint (`heartbeat_batch`, `execute_batch_admin`, `withdraw_fees_batch`) received more than `MAX_BATCH_SIZE` (16) entries |
 | 303 | `ExceedsLimitMaxCap` | Constraints | Amount exceeds maximum cap limit |
 | 304 | `DailyLimitExceeded` | Constraints | Daily deposit limit exceeded for user/token pair |
 | 305 | `ExceedsFiatLimit` | Constraints | USD-cent value exceeds fiat limit |

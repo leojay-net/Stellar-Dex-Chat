@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-
 const nubanAccountNumber = z
   .string()
   .regex(/^\d{10}$/, 'Account number must be exactly 10 digits');

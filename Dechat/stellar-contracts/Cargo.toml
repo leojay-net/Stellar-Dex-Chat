@@ -12,6 +12,9 @@ soroban-sdk = "28.0.0"
 
 [dev-dependencies]
 soroban-sdk = { version = "28.0.0", features = ["testutils"] }
+# Pin serde to avoid picking up yanked patch releases (e.g. 1.0.229 was yanked;
+# this pin ensures `cargo update` stays intentional and the drift guard passes).
+serde = "=1.0.230"
 proptest = "1"
 
 [features]

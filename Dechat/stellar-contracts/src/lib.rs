@@ -57,6 +57,19 @@ pub const MAX_REGISTERED_TOKENS: u32 = 50;
 /// Default per-user cap on queued withdrawal requests (Issue #1683).
 /// `set_max_pending_withdrawals(0)` disables the cap.
 pub const DEFAULT_MAX_PENDING_WITHDRAWALS: u32 = 20;
+/// Maximum number of entries accepted by the batch entrypoints
+/// [`FiatBridge::heartbeat_batch`], [`FiatBridge::execute_batch_admin`], and
+/// [`FiatBridge::withdraw_fees_batch`].
+///
+/// Without a cap, a caller-supplied vector large enough to exhaust the
+/// transaction budget fails partway through: the caller pays for the work
+/// already performed, and for `withdraw_fees_batch` the failure point depends
+/// on the input size. Rejecting oversized batches up front (with
+/// [`Error::ExceedsLimit`], before any item is processed) gives clients a
+/// deterministic contract: stay at or below this size, split larger work across
+/// multiple transactions. Measured worst-case resource usage at this cap is
+/// recorded in `docs/BATCH_OPERATIONS.md`.
+pub const MAX_BATCH_SIZE: u32 = 16;
 /// Schema version of [`ConfigSnapshot`]. v2 removed `allowlist_enabled`
 /// (Issue #1401).
 pub const CONFIG_SNAPSHOT_VERSION: u32 = 2;
@@ -4220,10 +4233,22 @@ impl FiatBridge {
     /// - **Replay Protection**: Validates and increments each operator's sequential nonce monotonically.
     /// - **Events**: Emits individual `HeartbeatEvent`s for successes,
     ///   `HeartbeatBatchFailEvent` for any failed item, and a summary `HeartbeatBatchEvent`.
+    /// - **Events**: Emits individual `HeartbeatEvent`s for successes,
+    ///   `HeartbeatBatchFailEvent` for any failed item, and a summary `HeartbeatBatchEvent`.
+    /// - **Batch Size Cap**: Batches longer than [`MAX_BATCH_SIZE`] items are
+    ///   rejected with [`Error::ExceedsLimit`] before any item is processed.
+    ///
+    /// # Errors
+    /// * [`Error::CircuitBreakerActive`] – If the circuit breaker is active.
+    /// * [`Error::ExceedsLimit`] – If `items.len() > MAX_BATCH_SIZE`.
     pub fn heartbeat_batch(
         env: Env,
         items: Vec<HeartbeatItem>,
     ) -> Result<BatchHeartbeatResult, Error> {
+        if items.len() > MAX_BATCH_SIZE {
+            return Err(Error::ExceedsLimit);
+        }
+
         Self::require_circuit_breaker_clear(&env)?;
 
         let total_items = items.len();
@@ -4961,12 +4986,26 @@ impl FiatBridge {
     /// Withdraw accrued fees for multiple tokens using the shared fee-withdrawal nonce.
     ///
     /// Only the admin may call this entrypoint; `nonce` must match the current admin nonce.
+    ///
+    /// At most [`MAX_BATCH_SIZE`] tokens may be swept per call; longer token
+    /// lists are rejected with [`Error::ExceedsLimit`] before any token is
+    /// processed (no nonce is consumed, no vault is touched).
+    ///
+    /// # Errors
+    /// * [`Error::NotInitialized`] – If the contract has not been initialized.
+    /// * [`Error::ExceedsLimit`] – If `tokens.len() > MAX_BATCH_SIZE`.
+    /// * [`Error::StaleNonce`] / [`Error::InvalidNonce`] – If the nonce does
+    ///   not match the current admin fee-withdrawal nonce.
     pub fn withdraw_fees_batch(
         env: Env,
         to: Address,
         tokens: Vec<Address>,
         nonce: u64,
     ) -> Result<(), Error> {
+        if tokens.len() > MAX_BATCH_SIZE {
+            return Err(Error::ExceedsLimit);
+        }
+
         // ── Issue #1041: emit telemetry event
         Self::emit_telemetry(&env, Symbol::new(&env, "withdraw_fees_batch"));
 
@@ -6018,10 +6057,25 @@ impl FiatBridge {
     }
 
     // ── Batched Admin Operations ──────────────────────────────────────────
+    /// Atomically execute a batch of administrative operations.
+    ///
+    /// At most [`MAX_BATCH_SIZE`] operations may be submitted per call; longer
+    /// batches are rejected with [`Error::ExceedsLimit`] before any operation
+    /// is processed.
+    ///
+    /// # Errors
+    /// * [`Error::NotInitialized`] – If the contract has not been initialized.
+    /// * [`Error::Unauthorized`] – If the caller is not the contract admin.
+    /// * [`Error::NotAllowed`] – If the admin also holds the operator role.
+    /// * [`Error::ExceedsLimit`] – If `operations.len() > MAX_BATCH_SIZE`.
     pub fn execute_batch_admin(
         env: Env,
         operations: Vec<BatchAdminOp>,
     ) -> Result<BatchResult, Error> {
+        if operations.len() > MAX_BATCH_SIZE {
+            return Err(Error::ExceedsLimit);
+        }
+
         let admin = Self::require_admin(&env)?;
 
         // Issue #841: reject if admin has been granted the operator role (role confusion)
@@ -7530,7 +7584,8 @@ mod test_view_function_snapshots;
 
 #[cfg(any(test, feature = "testutils"))]
 mod test;
-
+#[cfg(test)]
+mod test_batch_size_limits;
 #[cfg(test)]
 mod test_oracle_staleness;
 

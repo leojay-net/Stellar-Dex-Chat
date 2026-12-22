@@ -2239,7 +2239,7 @@ pub fn withdraw_fees_batch(env: Env, to: Address, tokens: Vec<Address>, nonce: u
 **Authentication & Authorization**: Administrator (`admin.require_auth()`)
 
 **Relevant Error Conditions**:
-`Error::NotInitialized`, `Error::ContractPaused`, `Error::Unauthorized` (general contract state and security guards).
+`Error::NotInitialized`, `Error::ContractPaused`, `Error::Unauthorized`, `Error::ExceedsLimit` (more than `MAX_BATCH_SIZE` (16) tokens — rejected before any token is swept).
 
 **Events Emitted**:
 `FeeWithdrawnEvent`
@@ -2756,7 +2756,7 @@ pub fn execute_batch_admin(env: Env, operations: Vec<BatchAdminOp>,) -> Result<B
 **Authentication & Authorization**: Administrator (`admin.require_auth()`)
 
 **Relevant Error Conditions**:
-`Error::NotAllowed`
+`Error::NotAllowed`, `Error::ExceedsLimit` (more than `MAX_BATCH_SIZE` (16) operations — rejected before any operation is executed)
 
 **Events Emitted**:
 `AdminRoleCheckEvent`, `BatchFailEvent`, `BatchOkEvent`, `op`, `success_count`
@@ -3170,9 +3170,8 @@ pub fn heartbeat_batch(env: Env, items: Vec<HeartbeatItem>,) -> Result<BatchHear
 **Return Value**: `Result<BatchHeartbeatResult, Error>`
 
 **Authentication & Authorization**: None (Public invocation, on-chain conditions apply)
-
 **Relevant Error Conditions**:
-`Error::NotInitialized`, `Error::ContractPaused`, `Error::Unauthorized` (general contract state and security guards).
+`Error::NotInitialized`, `Error::ContractPaused`, `Error::Unauthorized`, `Error::ExceedsLimit` (more than `MAX_BATCH_SIZE` (16) items — rejected before any item is processed).
 
 **Events Emitted**:
 `HeartbeatBatchEvent`, `HeartbeatBatchFailEvent`, `total_items`, `success_count`

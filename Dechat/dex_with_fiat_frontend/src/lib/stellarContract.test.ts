@@ -38,14 +38,18 @@ vi.mock('@stellar/stellar-sdk', async (importOriginal) => {
     rpc: {
       ...actual.rpc,
       // Regular function so it can be called with `new` (arrow fns are not constructors).
-      Server: vi.fn(function () { return mockRpc; }),
+      Server: vi.fn(function () {
+        return mockRpc;
+      }),
       assembleTransaction: vi.fn(function (_tx: unknown, _sim: unknown) {
         return { build: () => ({ toXDR: () => 'mock-assembled-xdr' }) };
       }),
     },
     Horizon: {
       ...actual.Horizon,
-      Server: vi.fn(function () { return mockHorizon; }),
+      Server: vi.fn(function () {
+        return mockHorizon;
+      }),
     },
   };
 });
@@ -86,7 +90,10 @@ function makeAccount(publicKey = DUMMY_SOURCE) {
 }
 
 /** A success simulation response with the given minResourceFee and retval. */
-function makeSuccessSim(minResourceFee = '100', retval?: ReturnType<typeof nativeToScVal>) {
+function makeSuccessSim(
+  minResourceFee = '100',
+  retval?: ReturnType<typeof nativeToScVal>,
+) {
   return {
     minResourceFee,
     result: retval ? { retval } : undefined,
@@ -118,7 +125,9 @@ describe('in-memory TTL cache', () => {
 
   it('returns undefined after TTL expiry (simulated via Date manipulation)', () => {
     const now = Date.now();
-    vi.spyOn(Date, 'now').mockReturnValueOnce(now).mockReturnValueOnce(now + 11_000);
+    vi.spyOn(Date, 'now')
+      .mockReturnValueOnce(now)
+      .mockReturnValueOnce(now + 11_000);
     setCachedValue('ttl-key', 'hello');
     // second Date.now() call (inside getCachedValue) returns now + 11s → expired
     expect(getCachedValue('ttl-key')).toBeUndefined();
@@ -158,7 +167,7 @@ describe('validateBridgeAmountLimit', () => {
     // viewCall uses DUMMY_SOURCE: stub getAccount + simulateTransaction
     mockRpc.getAccount.mockResolvedValue(makeAccount());
     mockRpc.simulateTransaction.mockResolvedValue(
-      makeSuccessSim('0', nativeToScVal(LIMIT, { type: 'i128' }))
+      makeSuccessSim('0', nativeToScVal(LIMIT, { type: 'i128' })),
     );
   });
 
@@ -195,7 +204,9 @@ describe('simulateDeposit fee estimation', () => {
     // First call: getBridgeLimit (viewCall for get_limit)
     // Second call: buildAndSimulate for the deposit
     mockRpc.simulateTransaction
-      .mockResolvedValueOnce(makeSuccessSim('0', nativeToScVal(LIMIT, { type: 'i128' }))) // getBridgeLimit
+      .mockResolvedValueOnce(
+        makeSuccessSim('0', nativeToScVal(LIMIT, { type: 'i128' })),
+      ) // getBridgeLimit
       .mockResolvedValueOnce(makeSuccessSim(RESOURCE_FEE)); // buildAndSimulate
   });
 
@@ -243,7 +254,9 @@ describe('simulation failure', () => {
   it('propagates RPC errors from simulateTransaction as thrown errors', async () => {
     // getBridgeLimit succeeds so validateBridgeAmountLimit passes; deposit sim throws
     mockRpc.simulateTransaction
-      .mockResolvedValueOnce(makeSuccessSim('0', nativeToScVal(1_000_000_000n, { type: 'i128' })))
+      .mockResolvedValueOnce(
+        makeSuccessSim('0', nativeToScVal(1_000_000_000n, { type: 'i128' })),
+      )
       .mockRejectedValueOnce(new Error('HostError: contract execution failed'));
 
     await expect(simulateDeposit(TEST_PK, 100_000_000n)).rejects.toThrow(
@@ -298,7 +311,9 @@ describe('pollTransaction', () => {
     const maxRetries = 3;
     const promise = pollTransaction('hash-timeout', maxRetries);
     // Attach assertion BEFORE advancing so the rejection is handled before it propagates.
-    const assertion = expect(promise).rejects.toThrow(/timed out after 3 attempts/);
+    const assertion = expect(promise).rejects.toThrow(
+      /timed out after 3 attempts/,
+    );
     await vi.advanceTimersByTimeAsync((maxRetries + 1) * 1600);
     await assertion;
   });

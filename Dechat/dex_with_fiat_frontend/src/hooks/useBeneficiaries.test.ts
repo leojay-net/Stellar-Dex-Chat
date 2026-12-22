@@ -824,15 +824,19 @@ describe('useBeneficiaries', () => {
       }
 
       render(
-        createElement(ErrorBoundary, {
-          title: 'Beneficiaries Error',
-          message: 'Unable to load beneficiaries.',
-          retryLabel: 'Retry',
-          onRetry: () => {
-            shouldFail = false;
+        createElement(
+          ErrorBoundary,
+          // eslint-disable-next-line react/no-children-prop
+          {
+            title: 'Beneficiaries Error',
+            message: 'Unable to load beneficiaries.',
+            retryLabel: 'Retry',
+            onRetry: () => {
+              shouldFail = false;
+            },
+            children: createElement(BeneficiariesConsumer),
           },
-          children: createElement(BeneficiariesConsumer),
-        }),
+        ),
       );
 
       await waitFor(() => {

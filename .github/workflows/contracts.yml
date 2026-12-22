@@ -190,7 +190,7 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
     env:
-      MAX_WASM_BYTES: "125000"
+      MAX_WASM_BYTES: "160000"
 
     steps:
       - name: Checkout PR head

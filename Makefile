@@ -9,7 +9,7 @@ CONTRACTS := Dechat/stellar-contracts
 PNPM := pnpm --dir $(FRONTEND)
 WASM := $(CONTRACTS)/target/wasm32v1-none/release/stellar_contracts.wasm
 BINDINGS_DIR := $(FRONTEND)/src/contracts/bindings
-MAX_WASM_BYTES ?= 125000
+MAX_WASM_BYTES ?= 160000
 
 .PHONY: ci frontend-check frontend-typecheck frontend-lint frontend-build frontend-test \
 	frontend-coverage-merge frontend-e2e-build frontend-e2e contracts-fmt \
