@@ -1412,6 +1412,10 @@ Closes #1724, #1725, #1726, #1728
 - **changelog:** Update changelog [skip ci]
 - **frontend:** Add tests for GET /api/transfer-status/[reference]
 - **changelog:** Update changelog [skip ci]
+- **changelog:** Update changelog [skip ci]
+- **contract:** Add property tests for the accounting invariant
+- **contract:** Snapshot the generated contract spec
+- **contract:** Publish line coverage with cargo-llvm-cov
 
 ### Deprecated
 
