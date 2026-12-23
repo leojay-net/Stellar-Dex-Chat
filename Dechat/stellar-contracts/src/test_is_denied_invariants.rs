@@ -220,3 +220,40 @@ fn overflow_guard_returns_error_instead_of_panicking() {
     let result = bridge.try_is_denied(&target);
     assert_eq!(result, Err(Ok(Error::Overflow)));
 }
+
+#[test]
+fn are_denied_handles_empty_duplicates_and_results() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (_contract_id, bridge, _admin) = setup_bridge(&env);
+    let denied = Address::generate(&env);
+    let clean = Address::generate(&env);
+    bridge.deny_address(&denied);
+
+    let empty = Vec::<Address>::new(&env);
+    assert_eq!(bridge.are_denied(&empty).len(), 0);
+
+    let mut addresses = Vec::new(&env);
+    addresses.push_back(denied.clone());
+    addresses.push_back(clean.clone());
+    addresses.push_back(denied);
+    assert_eq!(bridge.are_denied(&addresses), Vec::from_array(&env, [true, false, true]));
+}
+
+#[test]
+fn are_denied_rejects_batches_over_limit() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (_contract_id, bridge, _admin) = setup_bridge(&env);
+    let mut addresses = Vec::new(&env);
+    for _ in 0..crate::MAX_BATCH_SIZE + 1 {
+        addresses.push_back(Address::generate(&env));
+    }
+
+    assert_eq!(
+        bridge.try_are_denied(&addresses),
+        Err(Ok(Error::ExceedsLimit))
+    );
+}

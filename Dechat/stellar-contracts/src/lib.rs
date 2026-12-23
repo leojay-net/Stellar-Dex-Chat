@@ -4666,6 +4666,23 @@ impl FiatBridge {
         Ok(denied)
     }
 
+    /// Checks multiple addresses against the denylist in one call.
+    ///
+    /// Returns one result per input address, in the same order. Duplicate
+    /// addresses are checked independently and repeated in the output.
+    pub fn are_denied(env: Env, addresses: Vec<Address>) -> Result<Vec<bool>, Error> {
+        if addresses.len() > MAX_BATCH_SIZE {
+            return Err(Error::ExceedsLimit);
+        }
+
+        let mut results = Vec::new(&env);
+        for address in addresses.iter() {
+            let denied_key = DataKey::Denied(address.clone());
+            results.push_back(env.storage().persistent().has(&denied_key));
+        }
+        Ok(results)
+    }
+
     pub fn get_denied_addresses(env: Env, offset: u64, limit: u32) -> Vec<Address> {
         let count: u64 = env
             .storage()
@@ -7581,6 +7598,9 @@ impl FiatBridge {
 
 #[cfg(test)]
 mod test_view_function_snapshots;
+
+#[cfg(test)]
+mod test_support;
 
 #[cfg(any(test, feature = "testutils"))]
 mod test;
