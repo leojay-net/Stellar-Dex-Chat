@@ -273,3 +273,45 @@ jobs:
           name: wasm-size-report
           path: wasm-size-report.json
           retention-days: 7
+
+  coverage:
+    name: Contract line coverage (non-blocking baseline)
+    runs-on: ubuntu-latest
+    # Baseline only: report coverage without gating merges. Remove this
+    # line once a threshold is agreed.
+    continue-on-error: true
+
+    defaults:
+      run:
+        working-directory: Dechat/stellar-contracts
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # stable
+        with:
+          toolchain: stable
+          components: llvm-tools-preview
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@42dc69e1aa15d09112580998cf2ef0119e2e91ae # v2
+        with:
+          workspaces: Dechat/stellar-contracts -> target
+
+      - name: Install cargo-llvm-cov
+        run: cargo install --locked cargo-llvm-cov
+
+      - name: Run tests with coverage
+        run: cargo llvm-cov --lcov --output-path lcov.info
+
+      - name: Write coverage summary
+        run: cargo llvm-cov report --summary-only | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload lcov report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: contract-coverage-lcov
+          path: Dechat/stellar-contracts/lcov.info
+          retention-days: 7
