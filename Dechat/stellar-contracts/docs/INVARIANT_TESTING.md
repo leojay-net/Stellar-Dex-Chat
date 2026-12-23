@@ -5,6 +5,15 @@ FiatBridge Soroban contract. It is intended for contributors who are adding
 new state-changing entry points, modifying accounting logic, or extending the
 multisig governance flow.
 
+## Shared Test Fixtures
+
+Contract suites should use `test_support::Fixture` for the common bridge,
+token, and admin setup instead of duplicating `setup()` helpers. Create one
+with `Fixture::new(limit)`, use `fund(user, amount)` for SAC funding, and use
+`next_nonce(operation)` for operation nonce lookup. New suites should extend
+`next_nonce` for additional entry points rather than reading nonce storage
+independently. Keep operation-specific setup and assertions in the suite.
+
 ---
 
 ## Why Invariants Matter
