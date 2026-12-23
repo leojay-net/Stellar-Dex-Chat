@@ -7612,3 +7612,5 @@ mod test_issues_1680_1681_1682_1683;
 
 #[cfg(test)]
 mod test_accounting_invariant_proptest;
+#[cfg(test)]
+mod test_spec_snapshot;
