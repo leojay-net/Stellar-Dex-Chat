@@ -7582,6 +7582,9 @@ impl FiatBridge {
 #[cfg(test)]
 mod test_view_function_snapshots;
 
+#[cfg(test)]
+mod test_support;
+
 #[cfg(any(test, feature = "testutils"))]
 mod test;
 #[cfg(test)]
