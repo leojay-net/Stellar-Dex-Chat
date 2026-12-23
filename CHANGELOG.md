@@ -460,6 +460,7 @@ Repo Avatar
 - **contract:** Token enumeration, granular pause, old/new setter events, pending withdrawal cap
 - **contract:** Add a public is_paused view
 - **contracts:** Cap the length of batch entrypoints to stay within resource limits
+- **contract:** Add batch denied address lookup
 
 ### Fixed
 
@@ -1416,6 +1417,9 @@ Closes #1724, #1725, #1726, #1728
 - **contract:** Add property tests for the accounting invariant
 - **contract:** Snapshot the generated contract spec
 - **contract:** Publish line coverage with cargo-llvm-cov
+- **changelog:** Update changelog [skip ci]
+- **contract:** Add shared contract test fixture
+- **contract:** Add cargo-fuzz targets
 
 ### Deprecated
 
