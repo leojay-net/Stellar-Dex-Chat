@@ -23,7 +23,9 @@
     "deposit_desc": "Add funds to your Stellar account",
     "rates_desc": "Check current market conversion rates",
     "portfolio_desc": "View your asset balance and value",
-    "help_desc": "Get assistance with platform features"
+    "help_desc": "Get assistance with platform features",
+    "error_boundary_title": "Interface Error",
+    "error_boundary_message": "The interface encountered an unexpected error."
   },
   "chat": {
     "placeholder": "Ask about XLM rates, deposit, or anything Stellar...",
