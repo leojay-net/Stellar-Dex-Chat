@@ -824,9 +824,9 @@ describe('useBeneficiaries', () => {
       }
 
       render(
+        // eslint-disable-next-line react/no-children-prop -- ErrorBoundary requires children in its props type
         createElement(
           ErrorBoundary,
-          // eslint-disable-next-line react/no-children-prop
           {
             title: 'Beneficiaries Error',
             message: 'Unable to load beneficiaries.',
