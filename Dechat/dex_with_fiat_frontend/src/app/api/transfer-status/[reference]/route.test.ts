@@ -58,7 +58,10 @@ describe('GET /api/transfer-status/[reference]', () => {
     it('returns pending status when reference is not in the store', async () => {
       getTransferStatusMock.mockReturnValue(null);
 
-      const res = await GET(makeGetRequest('UNKNOWN-REF'), makeParams('UNKNOWN-REF'));
+      const res = await GET(
+        makeGetRequest('UNKNOWN-REF'),
+        makeParams('UNKNOWN-REF'),
+      );
       const body = await res.json();
 
       expect(res.status).toBe(200);

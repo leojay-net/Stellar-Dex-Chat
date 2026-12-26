@@ -825,18 +825,15 @@ describe('useBeneficiaries', () => {
 
       render(
         // eslint-disable-next-line react/no-children-prop -- ErrorBoundary requires children in its props type
-        createElement(
-          ErrorBoundary,
-          {
-            title: 'Beneficiaries Error',
-            message: 'Unable to load beneficiaries.',
-            retryLabel: 'Retry',
-            onRetry: () => {
-              shouldFail = false;
-            },
-            children: createElement(BeneficiariesConsumer),
+        createElement(ErrorBoundary, {
+          title: 'Beneficiaries Error',
+          message: 'Unable to load beneficiaries.',
+          retryLabel: 'Retry',
+          onRetry: () => {
+            shouldFail = false;
           },
-        ),
+          children: createElement(BeneficiariesConsumer),
+        }),
       );
 
       await waitFor(() => {
