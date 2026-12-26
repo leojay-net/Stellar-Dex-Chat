@@ -41,4 +41,7 @@ pnpm typecheck
 pnpm lint
 pnpm test:unit
 pnpm build
+pnpm check
 ```
+
+`pnpm check` checks formatting with Prettier. To fix formatting failures, run `pnpm exec prettier --write <files>` from `Dechat/dex_with_fiat_frontend`.
