@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Currently, only the latest version of the Stellar-Dex-Chat project is supported with security updates.
+Security updates are applied to the `main` branch. Once tagged releases are published, only the latest release tag and `main` are supported.
 
 ## Reporting a Vulnerability
 
@@ -31,16 +31,34 @@ Please include as much of the following information as possible:
 
 ### Scope
 
-This security policy applies to:
-- The Stellar-Dex-Chat smart contracts (Dechat/stellar-contracts)
-- The frontend application (Dechat/dex_with_fiat_frontend)
-- Any backend services or APIs
+#### In Scope
+- Smart contracts: `Dechat/stellar-contracts/`
+- Frontend application: `Dechat/dex_with_fiat_frontend/`
+- Next.js API routes: `Dechat/dex_with_fiat_frontend/src/app/api/` (including the Paystack webhook at `Dechat/dex_with_fiat_frontend/src/app/api/webhook/route.ts`)
+- CI/CD and deployment workflows: `.github/workflows/`
 
-### Response Targets
+#### Out of Scope
+- Testnet funds or test-only configurations
+- Third-party service vulnerabilities in Paystack or Gemini
+- Known advisories already tracked by Dependabot or `.github/workflows/security-audit.yml`
+
+### Severity & Response Targets
 
 - **Initial response**: Within 48 hours of receiving a report
 - **Triaging**: Within 7 days of receiving a report
-- **Fix timeline**: Depending on severity, typically within 30 days
+
+| Severity | Examples | Target Fix Timeline |
+| --- | --- | --- |
+| **Critical** | Funds at risk, unauthorized contract drain, admin/auth bypass | 24–72 hours |
+| **High** | Webhook signature bypass, sensitive data exposure, privilege escalation | 7 days |
+| **Medium** | Denial of service, partial data leak, non-critical logic flaw | 14 days |
+| **Low** | Minor information disclosure, hardening improvements | 30 days |
+
+### Disclosure Process
+
+1. Once a fix is verified, maintainers publish a GitHub Security Advisory (and request a CVE when applicable).
+2. Fixes are committed using the `security:` commit type so they appear in the `Security` section of `CHANGELOG.md` (configured in `cliff.toml`).
+3. Reporters are credited in the advisory and changelog unless they prefer to remain anonymous.
 
 ### Security Best Practices
 
@@ -54,6 +72,7 @@ This security policy applies to:
 
 We appreciate responsible disclosure and will acknowledge security researchers who help improve the security of this project (with their permission).
 
-## Threat model
+## Threat Model & Dependency Audits
 
-What the FiatBridge contract defends against, and the residual risks, are described in [Dechat/stellar-contracts/docs/THREAT_MODEL.md](Dechat/stellar-contracts/docs/THREAT_MODEL.md).
+- Threat model and residual risks for the FiatBridge contract: [Dechat/stellar-contracts/docs/THREAT_MODEL.md](Dechat/stellar-contracts/docs/THREAT_MODEL.md).
+- Automated dependency and security audits: [.github/workflows/security-audit.yml](.github/workflows/security-audit.yml).
